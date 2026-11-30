@@ -11,8 +11,21 @@ public class ParsedResultTranslator
 
     public ParsedResultTranslator()
     {
+        TypeReferenceMapper typeReferenceMapper = new();
+
+        FieldMapper fieldMapper = new(typeReferenceMapper);
+
+        PropertyAccessorMapper accessorMapper = new();
+
+        PropertyMapper propertyMapper = new(
+            typeReferenceMapper,
+            accessorMapper);
+
         NamespaceMapper namespaceMapper = new();
-        CompoundTypeMapper compoundTypeMapper = new();
+
+        CompoundTypeMapper compoundTypeMapper = new(
+            fieldMapper,
+            propertyMapper);
 
         _declarationMapper = new DeclarationMapper(
             namespaceMapper,
@@ -22,20 +35,18 @@ public class ParsedResultTranslator
     }
 
     public FileBlueprint Translate(
-        ParseResult result,
-        string filePath,
-        string languageId)
+        ParseResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
 
-        if (result.Root.Kind != ElementKind.CompilationUnit)
+        if (result.Root is not CompilationUnitElement CompilationUnit)
         {
             throw new ArgumentException(
                 "Expected a CompilationUnit as the root element.",
-                nameof(result));
+                nameof(result));      
         }
 
-        FileBlueprint file = new(filePath, languageId);
+        FileBlueprint file = new(CompilationUnit.Filepath, CompilationUnit.Language);
 
         foreach (ParsedElement child in result.Root.Children)
         {
