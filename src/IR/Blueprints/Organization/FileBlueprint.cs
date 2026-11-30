@@ -1,3 +1,5 @@
+using Factories.Languages;
+
 namespace IR.Organization;
 
 public class FileBlueprint : Blueprint
@@ -7,15 +9,18 @@ public class FileBlueprint : Blueprint
 
     public FileBlueprint(
         string filePath,
-        string languageId)
+        Language languageId)
     {
         FilePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
-        LanguageId = languageId ?? throw new ArgumentNullException(nameof(languageId));
+        LanguageId = languageId;
+        FileName = Path.GetFileName(filePath);
     }
 
     public string FilePath { get; }
 
-    public string LanguageId { get; }
+    public Language LanguageId { get; }
+
+    public string FileName { get; }
 
     public IReadOnlyList<ImportBlueprint> Imports => _imports.AsReadOnly();
 
