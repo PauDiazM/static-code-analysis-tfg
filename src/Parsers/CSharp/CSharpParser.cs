@@ -9,7 +9,7 @@ public class CSharpParser(string filepath) : IParser
     public ParseResult Parse()
     {
         string source = File.ReadAllText(filepath);
-        SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source);
+        SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source, path: filepath);
         ParsedElement root = new CSharpElementMapper().Map(syntaxTree.GetRoot());
         ParseResult result = new(root);
 

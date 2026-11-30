@@ -1,8 +1,9 @@
-namespace Parsers.Roslyn;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Parsers;
+using Factories.Languages;
+
+namespace Parsers.Roslyn;
 
 internal sealed class CSharpElementMapper
 {
@@ -101,7 +102,6 @@ internal sealed class CSharpElementMapper
     };
 
     private readonly ElementTranslator _elementTranslator = new();
-
     public ParsedElement Map(SyntaxNode syntaxNode)
     {
         ElementKind kind = NodeKinds.GetValueOrDefault(syntaxNode.GetType(), ElementKind.Unknown);
@@ -218,6 +218,11 @@ internal sealed class CSharpElementMapper
             case GenericNameElement genericName
                 when syntaxNode is GenericNameSyntax genericNameSyntax:
                 genericName.BaseType = genericNameSyntax.Identifier.ValueText;
+                break;
+            
+            case CompilationUnitElement compilationUnit:
+                compilationUnit.Filepath = syntaxNode.SyntaxTree.FilePath;
+                compilationUnit.Language = Language.CSharp;
                 break;
         }
     }

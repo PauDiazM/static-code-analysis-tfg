@@ -25,6 +25,7 @@ public class ElementTranslator : IElementTranslator
             ElementKind.Field => new DeclarationElement(kind),
             ElementKind.LocalDeclaration => new DeclarationElement(kind),
             ElementKind.GenericName => new GenericNameElement(),
+            ElementKind.CompilationUnit => new CompilationUnitElement(),
             _ => new ParsedElement(kind)
         };
     }
