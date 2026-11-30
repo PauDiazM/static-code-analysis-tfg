@@ -1,13 +1,18 @@
-namespace Factories;
 using Parsers;
 using Parsers.Roslyn;
+using Factories.Languages;
 
-public enum Language
+namespace Factories.Languages
 {
-    CSharp
+    public enum Language
+    {
+        CSharp
+    }   
 }
 
-public class ParserFactory
+namespace Factories
+{
+    public class ParserFactory
 {
     private readonly Dictionary<Language, Func<string, IParser>> _parsers = new()
     {
@@ -33,4 +38,5 @@ public class ParserFactory
         return Language.CSharp;
     }
 
+}
 }
