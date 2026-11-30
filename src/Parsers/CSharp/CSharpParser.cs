@@ -1,8 +1,9 @@
-namespace Parsers.Roslyn;
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Parsers;
+using Microsoft.CodeAnalysis.Text;
+using Source;
+
+namespace Parsers.Roslyn;
 
 public class CSharpParser(string filepath) : IParser
 {
@@ -15,11 +16,19 @@ public class CSharpParser(string filepath) : IParser
 
         foreach (Diagnostic diagnostic in syntaxTree.GetDiagnostics())
         {
-            SourceSpan? span = diagnostic.Location.IsInSource
-                ? new SourceSpan(
-                    diagnostic.Location.SourceSpan.Start,
-                    diagnostic.Location.SourceSpan.Length)
-                : null;
+            if (!diagnostic.Location.IsInSource)
+                return null;
+
+            FileLinePositionSpan lineSpan = diagnostic.Location.GetLineSpan();
+            TextSpan span = diagnostic.Location.SourceSpan;
+
+            SourceLocation location = new SourceLocation(
+                new SourceSpan(span.Start, span.Length),
+                lineSpan.StartLinePosition.Line + 1,
+                lineSpan.StartLinePosition.Character + 1,
+                lineSpan.EndLinePosition.Line + 1,
+                lineSpan.EndLinePosition.Character + 1);
+
 
             result.Diagnostics.Add(new ParseDiagnostic(
                 diagnostic.GetMessage(),
@@ -30,7 +39,7 @@ public class CSharpParser(string filepath) : IParser
                     _ => ParseDiagnosticSeverity.Info
                 },
                 diagnostic.Id,
-                span));
+                location));
         }
 
         return result;

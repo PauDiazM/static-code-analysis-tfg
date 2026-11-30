@@ -1,4 +1,4 @@
-namespace Parsers;
+namespace Source;
 
 /// <summary>
 /// A range in the source text, measured in UTF-16 code units, with an exclusive end.

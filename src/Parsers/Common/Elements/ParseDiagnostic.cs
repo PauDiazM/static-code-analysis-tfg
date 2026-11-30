@@ -1,3 +1,5 @@
+using Source;
+
 namespace Parsers;
 
 public enum ParseDiagnosticSeverity
@@ -11,4 +13,4 @@ public sealed record ParseDiagnostic(
     string Message,
     ParseDiagnosticSeverity Severity,
     string? Code = null,
-    SourceSpan? Span = null);
+    SourceLocation? Location = null);

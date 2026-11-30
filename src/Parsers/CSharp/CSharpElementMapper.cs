@@ -1,7 +1,7 @@
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Factories.Languages;
+using Source;
 
 namespace Parsers.Roslyn;
 
@@ -106,7 +106,8 @@ internal sealed class CSharpElementMapper
     {
         ElementKind kind = NodeKinds.GetValueOrDefault(syntaxNode.GetType(), ElementKind.Unknown);
         ParsedElement element = _elementTranslator.Translate(kind);
-        element.Span = new SourceSpan(syntaxNode.SpanStart, syntaxNode.Span.Length);
+        
+        element.Location = CalculateElementLocation(syntaxNode);
         element.Text = syntaxNode.ToString();
 
         PopulateElementData(element, syntaxNode);
@@ -338,5 +339,18 @@ internal sealed class CSharpElementMapper
         {
             yield return expressionBody;
         }
+    }
+
+    private static SourceLocation CalculateElementLocation(SyntaxNode syntaxNode)
+    {
+        SourceSpan span = new SourceSpan(syntaxNode.SpanStart, syntaxNode.Span.Length);
+        FileLinePositionSpan lineSpan = syntaxNode.GetLocation().GetLineSpan();
+
+        return new SourceLocation(
+            span,
+            lineSpan.StartLinePosition.Line + 1,
+            lineSpan.StartLinePosition.Character + 1,
+            lineSpan.EndLinePosition.Line + 1,
+            lineSpan.EndLinePosition.Character + 1);
     }
 }

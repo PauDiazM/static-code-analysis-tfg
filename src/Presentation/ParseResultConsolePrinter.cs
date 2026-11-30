@@ -18,9 +18,9 @@ public sealed class ParseResultConsolePrinter
         foreach (ParseDiagnostic diagnostic in result.Diagnostics)
         {
             string code = diagnostic.Code is null ? string.Empty : $" {diagnostic.Code}";
-            string span = diagnostic.Span is null
+            string span = diagnostic.Location is null
                 ? string.Empty
-                : $" at {diagnostic.Span.StartOffset}+{diagnostic.Span.Length}";
+                : $" at {diagnostic.Location.Span.StartOffset}+{diagnostic.Location.Span.Length}";
             Console.WriteLine($"{diagnostic.Severity}{code}{span}: {diagnostic.Message}");
         }
     }
@@ -28,9 +28,9 @@ public sealed class ParseResultConsolePrinter
     private static void PrintElement(ParsedElement element, int depth = 0)
     {
         string indent = new(' ', depth * 2);
-        string span = element.Span is null
+        string span = element.Location is null
             ? string.Empty
-            : $" [{element.Span.StartOffset}..{element.Span.EndOffset})";
+            : $" [{element.Location.Span.StartOffset}..{element.Location.Span.EndOffset})";
         string details = element switch
         {
             ImportElement import => $" {import.ImportedName}, IsGlobal: {import.IsGlobal}, IsStatic: {import.IsStatic}",
