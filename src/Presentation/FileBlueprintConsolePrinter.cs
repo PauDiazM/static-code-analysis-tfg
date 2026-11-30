@@ -9,6 +9,14 @@ using IR.Variables;
 
 namespace Presentation;
 
+enum LocationOptions
+{
+    None,
+    Span,
+    LineAndCol,
+    All
+}
+
 public class FileBlueprintConsolePrinter
 {
     public void Print(FileBlueprint file)
@@ -20,6 +28,7 @@ public class FileBlueprintConsolePrinter
         builder.AppendLine($"File Name: {file.FileName}");
         builder.AppendLine($"File Path: {file.FilePath}");
         builder.AppendLine($"Language: {file.LanguageId}");
+        builder.AppendLine(GetLocationInfo(file, LocationOptions.All));
         builder.AppendLine();
 
         PrintImports(file, builder);
@@ -49,7 +58,8 @@ public class FileBlueprintConsolePrinter
             if (import.IsStatic)
                 builder.Append("static ");
 
-            builder.Append(import.ImportedName);
+            builder.Append(import.ImportedName + 
+                GetLocationInfo(import, LocationOptions.LineAndCol));
 
             if (!string.IsNullOrWhiteSpace(import.Alias))
                 builder.Append($" as {import.Alias}");
@@ -80,6 +90,7 @@ public class FileBlueprintConsolePrinter
                     $"Unsupported declaration: {declaration.GetType().Name}");
                 break;
         }
+
     }
 
     private static void PrintNamespace(
@@ -87,7 +98,8 @@ public class FileBlueprintConsolePrinter
         StringBuilder builder,
         int indentation)
     {
-        AppendLine(builder, indentation, $"Namespace: {namespaceBlueprint.Name}");
+        AppendLine(builder, indentation, $"Namespace: {namespaceBlueprint.Name}" + 
+            GetLocationInfo(namespaceBlueprint, LocationOptions.LineAndCol));
 
         foreach (Blueprint declaration in namespaceBlueprint.Declarations)
         {
@@ -100,7 +112,8 @@ public class FileBlueprintConsolePrinter
         StringBuilder builder,
         int indentation)
     {
-        AppendLine(builder, indentation, $"{type.Kind}: {type.Name}");
+        AppendLine(builder, indentation, $"{type.Kind}: {type.Name}" + 
+            GetLocationInfo(type, LocationOptions.LineAndCol));
 
         if (type.BaseTypes.Count > 0)
         {
@@ -147,7 +160,8 @@ public class FileBlueprintConsolePrinter
         AppendLine(
             builder,
             indentation,
-            $"Field: {modifiers}{FormatType(field.Type)} {field.Name}");
+            $"Field: {modifiers}{FormatType(field.Type)} {field.Name}" + 
+                GetLocationInfo(field, LocationOptions.LineAndCol));
     }
 
     private static void PrintProperty(
@@ -158,7 +172,8 @@ public class FileBlueprintConsolePrinter
         AppendLine(
             builder,
             indentation,
-            $"Property: {FormatType(property.Type)} {property.Name}");
+            $"Property: {FormatType(property.Type)} {property.Name}" + 
+                GetLocationInfo(property, LocationOptions.LineAndCol));
 
         if (property.Getter is not null)
         {
@@ -214,5 +229,34 @@ public class FileBlueprintConsolePrinter
         }
 
         return modifiers;
+    }
+
+    private static string GetLocationInfo(Blueprint bp, LocationOptions option)
+    {   
+        if(bp.Location is null)
+            return string.Empty;
+
+        switch(option)
+        {
+            case LocationOptions.Span:
+                return(
+                    $" | Span: [{bp.Location.Span.StartOffset}...{bp.Location.Span.EndOffset})"
+                );
+
+            case LocationOptions.LineAndCol:
+                return(
+                    $" | Lines: [{bp.Location.StartLine}...{bp.Location.EndLine}) " +
+                    $"Columns: [{bp.Location.StartColumn}...{bp.Location.EndColumn})"
+                );
+
+            case LocationOptions.All:
+                return(
+                $" | Span: [{bp.Location.Span.StartOffset}...{bp.Location.Span.EndOffset}) " + 
+                $"Lines: [{bp.Location.StartLine}...{bp.Location.EndLine}) " + 
+                $"Columns: [{bp.Location.StartColumn}...{bp.Location.EndColumn})");
+            
+            default: 
+                return String.Empty;
+        }
     }
 }

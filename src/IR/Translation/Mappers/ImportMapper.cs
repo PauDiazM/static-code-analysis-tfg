@@ -1,6 +1,6 @@
 using IR.Organization;
 using Parsers;
-
+using Translation.Helpers;
 namespace Translation.Mappers;
 
 public class ImportMapper
@@ -14,9 +14,13 @@ public class ImportMapper
                 nameof(element));
         }
 
-        return new ImportBlueprint(import.ImportedName)
+        ImportBlueprint importBp = new ImportBlueprint(import.ImportedName)
         {
             Alias = import.Alias
         };
+
+        MapperHelper.SetLocation(importBp, element);
+        
+        return importBp;
     }
 }

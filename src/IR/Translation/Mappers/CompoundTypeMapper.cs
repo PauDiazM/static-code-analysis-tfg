@@ -1,6 +1,6 @@
 using IR.Types;
 using Parsers;
-
+using Translation.Helpers;
 namespace Translation.Mappers;
 
 public class CompoundTypeMapper
@@ -64,6 +64,8 @@ public class CompoundTypeMapper
                     $"No member mapper registered for {child.Kind}.");
             }
         }
+
+        MapperHelper.SetLocation(compoundType, element);
 
         return compoundType;
     }

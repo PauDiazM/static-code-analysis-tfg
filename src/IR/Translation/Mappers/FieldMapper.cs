@@ -1,7 +1,7 @@
 using IR.Types;
 using IR.Variables;
 using Parsers;
-
+using Translation.Helpers;
 namespace Translation.Mappers;
 
 public class FieldMapper
@@ -47,6 +47,8 @@ public class FieldMapper
             {
                 field.AddModifier(modifier);
             }
+
+            MapperHelper.SetLocation(field, element);
 
             yield return field;
         }

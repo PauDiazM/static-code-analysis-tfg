@@ -1,6 +1,6 @@
 using IR.Organization;
 using Parsers;
-
+using Translation.Helpers;
 namespace Translation.Mappers;
 
 public class NamespaceMapper
@@ -15,6 +15,9 @@ public class NamespaceMapper
                 nameof(element));
         }
 
-        return new NamespaceBlueprint(declaration.Name);
+        NamespaceBlueprint @namespace = new NamespaceBlueprint(declaration.Name);
+        MapperHelper.SetLocation(@namespace, element);
+
+        return @namespace;
     }
 }

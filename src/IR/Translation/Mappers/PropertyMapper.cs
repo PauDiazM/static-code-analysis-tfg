@@ -1,6 +1,7 @@
 using IR.Members;
 using IR.Types;
 using Parsers;
+using Translation.Helpers;
 
 namespace Translation.Mappers;
 
@@ -53,6 +54,8 @@ public class PropertyMapper
                     break;
             }
         }
+
+        MapperHelper.SetLocation(property, element);
 
         return property;
     }

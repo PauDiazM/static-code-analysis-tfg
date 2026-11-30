@@ -1,6 +1,6 @@
 using IR.Members;
 using Parsers;
-
+using Translation.Helpers;
 namespace Translation.Mappers;
 
 public class PropertyAccessorMapper
@@ -32,6 +32,8 @@ public class PropertyAccessorMapper
             propertyAccessorBp.AddModifier(modifier);
         }
 
+        MapperHelper.SetLocation(propertyAccessorBp, element);
+        
         return propertyAccessorBp;
     }
 }
