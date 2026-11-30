@@ -25,6 +25,13 @@ public class PropertyAccessorMapper
                 "Unsupported property accessor.")
         };
 
-        return new PropertyAccessorBlueprint(kind);
+        PropertyAccessorBlueprint propertyAccessorBp = new PropertyAccessorBlueprint(kind);
+
+        foreach(var modifier in accessor.Modifiers)
+        {
+            propertyAccessorBp.AddModifier(modifier);
+        }
+
+        return propertyAccessorBp;
     }
 }
