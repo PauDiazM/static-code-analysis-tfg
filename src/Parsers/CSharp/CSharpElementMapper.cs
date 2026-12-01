@@ -19,9 +19,9 @@ internal sealed class CSharpElementMapper
         [typeof(RecordDeclarationSyntax)] = ElementKind.Record,
         [typeof(EnumDeclarationSyntax)] = ElementKind.Enum,
         [typeof(EnumMemberDeclarationSyntax)] = ElementKind.EnumMember,
-        [typeof(MethodDeclarationSyntax)] = ElementKind.Callable,
-        [typeof(ConstructorDeclarationSyntax)] = ElementKind.Callable,
-        [typeof(DestructorDeclarationSyntax)] = ElementKind.Callable,
+        [typeof(MethodDeclarationSyntax)] = ElementKind.Method,
+        [typeof(ConstructorDeclarationSyntax)] = ElementKind.Constructor,
+        [typeof(DestructorDeclarationSyntax)] = ElementKind.Destructor,
         [typeof(LocalFunctionStatementSyntax)] = ElementKind.Callable,
         [typeof(PropertyDeclarationSyntax)] = ElementKind.Property,
         [typeof(AccessorListSyntax)] = ElementKind.AccessorList,
@@ -112,14 +112,113 @@ internal sealed class CSharpElementMapper
 
         PopulateElementData(element, syntaxNode);
 
-        foreach (SyntaxNode child in GetChildren(syntaxNode))
+        if (element is LoopElement loop
+            && (syntaxNode is ForStatementSyntax
+                or ForEachStatementSyntax
+                or WhileStatementSyntax
+                or DoStatementSyntax))
         {
-            element.Children.Add(Map(child));
+            PopulateLoopChildren(loop, syntaxNode);
+        }
+        else
+        {
+            foreach (SyntaxNode child in GetChildren(syntaxNode))
+            {
+                element.Children.Add(Map(child));
+            }
         }
 
         PopulateDerivedElementData(element, syntaxNode);
 
         return element;
+    }
+
+    private void PopulateLoopChildren(
+        LoopElement loop,
+        SyntaxNode syntaxNode)
+    {
+        switch (syntaxNode)
+        {
+            case ForStatementSyntax forStatement:
+                if (forStatement.Declaration is not null)
+                {
+                    loop.AddInitialization(
+                        MapLoopChild(loop, forStatement.Declaration));
+                }
+                else
+                {
+                    foreach (SyntaxNode initializer in forStatement.Initializers)
+                    {
+                        loop.AddInitialization(MapLoopChild(loop, initializer));
+                    }
+                }
+
+                if (forStatement.Condition is not null)
+                {
+                    loop.Condition = MapLoopChild(loop, forStatement.Condition);
+                }
+
+                foreach (SyntaxNode update in forStatement.Incrementors)
+                {
+                    loop.AddUpdate(MapLoopChild(loop, update));
+                }
+
+                loop.Body = MapLoopChild(loop, forStatement.Statement);
+                break;
+
+            case ForEachStatementSyntax forEachStatement:
+                loop.IterationVariableType = MapLoopChild(
+                    loop,
+                    forEachStatement.Type);
+                loop.IterationVariableName =
+                    MapIdentifierToken(forEachStatement.Identifier);
+                loop.Children.Add(loop.IterationVariableName);
+                loop.IterationSource = MapLoopChild(
+                    loop,
+                    forEachStatement.Expression);
+                loop.Body = MapLoopChild(loop, forEachStatement.Statement);
+                break;
+
+            case WhileStatementSyntax whileStatement:
+                loop.Condition = MapLoopChild(loop, whileStatement.Condition);
+                loop.Body = MapLoopChild(loop, whileStatement.Statement);
+                break;
+
+            case DoStatementSyntax doStatement:
+                loop.Body = MapLoopChild(loop, doStatement.Statement);
+                loop.Condition = MapLoopChild(loop, doStatement.Condition);
+                break;
+        }
+    }
+
+    private ParsedElement MapLoopChild(
+        LoopElement loop,
+        SyntaxNode syntaxNode)
+    {
+        ParsedElement child = Map(syntaxNode);
+        loop.Children.Add(child);
+        return child;
+    }
+
+    private IdentifierElement MapIdentifierToken(SyntaxToken token)
+    {
+        var identifier = (IdentifierElement)_elementTranslator.Translate(
+            ElementKind.Identifier);
+        identifier.Name = token.ValueText;
+        identifier.Text = token.Text;
+        identifier.Location = CalculateTokenLocation(token);
+        return identifier;
+    }
+
+    private static SourceLocation CalculateTokenLocation(SyntaxToken token)
+    {
+        FileLinePositionSpan lineSpan = token.GetLocation().GetLineSpan();
+        return new SourceLocation(
+            new SourceSpan(token.SpanStart, token.Span.Length),
+            lineSpan.StartLinePosition.Line + 1,
+            lineSpan.StartLinePosition.Character + 1,
+            lineSpan.EndLinePosition.Line + 1,
+            lineSpan.EndLinePosition.Character + 1);
     }
 
     private static void PopulateElementData(ParsedElement element, SyntaxNode syntaxNode)
@@ -137,6 +236,7 @@ internal sealed class CSharpElementMapper
                 parameter.Name = parameterSyntax.Identifier.ValueText;
                 parameter.Type = parameterSyntax.Type?.ToString() ?? string.Empty;
                 parameter.IsNullable = parameterSyntax.Type is NullableTypeSyntax;
+                PopulateModifiers(parameter, parameterSyntax);
                 break;
 
             case AccessorElement accessor when syntaxNode is AccessorDeclarationSyntax accessorSyntax:
@@ -180,7 +280,7 @@ internal sealed class CSharpElementMapper
                             is NullableTypeSyntax nullableType ?
                             nullableType.ElementType.ToString()
                             : propertyDeclaration.Type.ToString();
-                            
+                        property.IsNullable = propertyDeclaration.Type is NullableTypeSyntax;
                         break;
                 }
 
@@ -229,8 +329,8 @@ internal sealed class CSharpElementMapper
     }
 
     private static void PopulateDerivedElementData(
-    ParsedElement element,
-    SyntaxNode syntaxNode)
+        ParsedElement element,
+        SyntaxNode syntaxNode)
     {
         switch (syntaxNode)
         {
@@ -266,6 +366,7 @@ internal sealed class CSharpElementMapper
         IEnumerable<SyntaxToken> modifiers = syntaxNode switch
         {
             LocalDeclarationStatementSyntax localDec => localDec.Modifiers,
+            ParameterSyntax parameter => parameter.Modifiers,
             MemberDeclarationSyntax member => member.Modifiers,
             LocalFunctionStatementSyntax localFunction => localFunction.Modifiers,
             _ => []

@@ -16,6 +16,9 @@ public enum ElementKind
     EnumMember,
 
     Callable,
+    Method,
+    Constructor,
+    Destructor,
     Property,
     AccessorList,
     Accessor,

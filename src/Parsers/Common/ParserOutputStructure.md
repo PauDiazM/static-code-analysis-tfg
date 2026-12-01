@@ -30,9 +30,10 @@ Use the common `ParsedElement` for kinds that have no additional normalized data
 
 | Element type | `Kind` | Additional properties |
 |---|---|---|
-| `DeclarationElement` | A declaration kind, such as `Namespace`, `Class`, `Struct`, `Interface`, `Record`, or `Enum` | `Name` |
-| `CallableElement` | `Callable` | `Name`, `Modifiers`, optional `ReturnType` |
+| `DeclarationElement` | A declaration kind, such as `Namespace`, `Class`, `Struct`, `Interface`, `Record`, `Enum`, or `EnumMember` | `Name` |
+| `CallableElement` | `Callable`, `Method`, `Constructor`, or `Destructor` | `Name`, `Modifiers`, optional `ReturnType` |
 | `ParameterElement` | `Parameter` | `Name`, `Type`, `IsNullable` |
+| `LoopElement` | `For`, `ForEach`, `While`, or `DoWhile` | Initializations, condition, updates, iteration variable type/name/source, and body |
 | `ImportElement` | `Import` | `ImportedName`, optional `Alias` |
 | `IdentifierElement` | `Identifier` | `Name` |
 | `LiteralElement` | `Literal` | `Value` |
@@ -48,7 +49,10 @@ Properties that do not apply should not be added as empty placeholders to the ba
 - A compilation unit contains its top-level imports, namespaces, and declarations.
 - A namespace contains its nested namespaces and declarations.
 - A type declaration contains its members and, when represented, its inheritance information.
+- An enum member is a `DeclarationElement`; an optional `EqualsValue` child carries its explicit value expression.
 - A callable contains its parameter list, followed by its body or expression body when present.
+- Callable kinds should preserve whether a declaration is a method, constructor, or destructor so translation can use `Kind`.
+- A loop preserves its child nodes in source order and exposes their structural roles through `LoopElement`.
 - An invocation contains the invoked expression and its argument-list node.
 - A member access contains the receiver expression and the member-name node.
 - An argument contains its expression.
@@ -85,3 +89,9 @@ The diagram omits common fields (`Span`, `Text`) and any child nodes that are no
 The C# parser uses Roslyn internally and maps its nodes to this model. Its default mapping recursively includes syntax-node children, with special child selection for callables, invocations, member accesses, arguments, and constant patterns. The common output contract above is the target for all parsers; it does not require other parsers to reproduce Roslyn's syntax tree shape.
 
 The fields and relationships supported by each parser can grow over time. When adding a normalized field or changing a relationship, update this contract and tests for the parser output.
+
+### Loop structure
+
+`LoopElement` keeps each loop child in `Children` in source order and also exposes references to the nodes' roles. `For` uses `Initializations`, optional `Condition`, and `Updates`; all loop kinds use `Body`. `ForEach` additionally uses `IterationVariableType`, `IterationVariableName`, and `IterationSource`. These properties refer to the same parsed nodes in `Children`; they do not contain separately translated copies.
+
+Language-specific parsers populate those roles directly from their syntax representation. A parser should not infer them from child positions or source text.

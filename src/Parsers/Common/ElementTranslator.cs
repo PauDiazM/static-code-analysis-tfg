@@ -12,7 +12,9 @@ public class ElementTranslator : IElementTranslator
                 or ElementKind.Interface or ElementKind.Record or ElementKind.Enum
                 or ElementKind.EnumMember
                 or ElementKind.Namespace => new DeclarationElement(kind),
-            ElementKind.Callable => new CallableElement(),
+            ElementKind.Callable or ElementKind.Method
+                or ElementKind.Constructor or ElementKind.Destructor
+                => new CallableElement(kind),
             ElementKind.Parameter => new ParameterElement(),
             ElementKind.Identifier => new IdentifierElement(),
             ElementKind.Literal => new LiteralElement(),
@@ -24,6 +26,8 @@ public class ElementTranslator : IElementTranslator
             ElementKind.Property => new PropertyElement(),
             ElementKind.Field => new DeclarationElement(kind),
             ElementKind.LocalDeclaration => new DeclarationElement(kind),
+            ElementKind.For or ElementKind.ForEach or ElementKind.While
+                or ElementKind.DoWhile => new LoopElement(kind),
             ElementKind.GenericName => new GenericNameElement(),
             ElementKind.CompilationUnit => new CompilationUnitElement(),
             _ => new ParsedElement(kind)

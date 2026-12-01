@@ -16,7 +16,8 @@ public class DeclarationElement(ElementKind kind)
     }
 }
 
-public class CallableElement() : DeclarationElement(ElementKind.Callable)
+public class CallableElement(ElementKind kind = ElementKind.Callable)
+    : DeclarationElement(kind)
 {
     public string? ReturnType { get; set; }
 }
