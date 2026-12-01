@@ -31,7 +31,9 @@ public class PropertyMapper
         var property = new PropertyBlueprint(
             element.Name,
             container.Id,
-            _typeReferenceMapper.Map(element));
+            _typeReferenceMapper.Map(
+                TypeReferenceMapper.FindTypeElement(element),
+                element.IsNullable));
 
         foreach (string modifier in element.Modifiers)
         {

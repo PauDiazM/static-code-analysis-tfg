@@ -5,48 +5,53 @@ namespace Translation.Mappers;
 
 public class TypeReferenceMapper
 {
-    public TypeReference Map(ParsedElement element)
+    public TypeReference Map(
+        ParsedElement typeElement,
+        bool isNullable = false)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(typeElement);
 
-        string type;
-        bool isNullable;
-
-        switch (element)
+        TypeReference typeReference = typeElement switch
         {
-            case VariableElement variable:
-                type = variable.Type;
-                isNullable = variable.IsNullable;
-                break;
+            GenericNameElement genericName => MapGenericType(genericName),
+            _ when typeElement.Kind == ElementKind.ArrayType
+                => MapArrayType(typeElement),
+            _ when typeElement.Kind == ElementKind.NullableType
+                => MapNullableType(typeElement),
+            _ when typeElement.Kind == ElementKind.InheritedType
+                => Map(FindTypeElement(typeElement)),
+            _ when typeElement.Kind == ElementKind.QualifiedName
+                => MapQualifiedName(typeElement),
+            _ when typeElement.Kind is ElementKind.PredefinedType
+                or ElementKind.Identifier
+                => MapNamedType(typeElement),
+            _ => throw new ArgumentException(
+                "Element must represent a parsed type.",
+                nameof(typeElement))
+        };
 
-            case PropertyElement property:
-                type = property.Type;
-                isNullable = property.IsNullable;
-                break;
-
-            default:
-                throw new ArgumentException(
-                    "Element must represent a typed declaration.",
-                    nameof(element));
-        }
-
-        TypeReference typeReference = MapType(element, type);
-        typeReference.IsNullable = isNullable;
-
+        typeReference.IsNullable |= isNullable;
         return typeReference;
     }
 
-    private TypeReference MapType(ParsedElement element, string type)
+    public static ParsedElement FindTypeElement(ParsedElement parent)
     {
-        GenericNameElement? genericName = FindGenericName(element);
+        ArgumentNullException.ThrowIfNull(parent);
 
-        if (genericName is not null)
-        {
-            return MapGenericType(genericName);
-        }
-
-        return new NamedTypeReference(type);
+        return parent.Children.FirstOrDefault(
+            child => IsTypeElement(child.Kind))
+            ?? throw new ArgumentException(
+                $"Element {parent.Kind} does not contain a parsed type.",
+                nameof(parent));
     }
+
+    public static bool IsTypeElement(ElementKind kind) =>
+        kind is ElementKind.PredefinedType
+            or ElementKind.Identifier
+            or ElementKind.GenericName
+            or ElementKind.QualifiedName
+            or ElementKind.ArrayType
+            or ElementKind.NullableType;
 
     private TypeReference MapGenericType(GenericNameElement element)
     {
@@ -55,39 +60,74 @@ public class TypeReferenceMapper
 
         foreach (ParsedElement argument in element.ArgumentTypes)
         {
-            genericType.TypeArguments.Add(MapTypeArgument(argument));
+            genericType.TypeArguments.Add(Map(argument));
         }
 
         return genericType;
     }
 
-    private TypeReference MapTypeArgument(ParsedElement element)
+    private TypeReference MapArrayType(ParsedElement element)
     {
-        if (element is GenericNameElement genericName)
+        TypeReference arrayElementType = Map(FindTypeElement(element));
+        IEnumerable<ParsedElement> dimensions = element.Children
+            .Where(child => child.Kind == ElementKind.ArrayDimensionList);
+
+        foreach (ParsedElement dimensionList in dimensions)
         {
-            return MapGenericType(genericName);
+            arrayElementType = new ArrayTypeReference(
+                arrayElementType,
+                dimensionList.Children.Count);
         }
 
-        return new NamedTypeReference(element.Text);
+        return arrayElementType;
     }
 
-    private static GenericNameElement? FindGenericName(ParsedElement element)
+    private TypeReference MapNullableType(ParsedElement element)
     {
-        if (element is GenericNameElement genericName)
+        TypeReference type = Map(FindTypeElement(element));
+        type.IsNullable = true;
+        return type;
+    }
+
+    private TypeReference MapQualifiedName(ParsedElement element)
+    {
+        ParsedElement? genericName = element.Children.LastOrDefault(
+            child => child is GenericNameElement);
+
+        if (genericName is not GenericNameElement generic)
         {
-            return genericName;
+            return MapNamedType(element);
         }
 
-        foreach (ParsedElement child in element.Children)
-        {
-            GenericNameElement? result = FindGenericName(child);
+        ParsedElement? qualifier = element.Children.FirstOrDefault(
+            child => !ReferenceEquals(child, genericName));
+        string baseType = string.IsNullOrWhiteSpace(qualifier?.Text)
+            ? generic.BaseType
+            : $"{qualifier.Text}.{generic.BaseType}";
 
-            if (result is not null)
-            {
-                return result;
-            }
+        var genericType = new GenericTypeReference(
+            new NamedTypeReference(baseType));
+        foreach (ParsedElement argument in generic.ArgumentTypes)
+        {
+            genericType.TypeArguments.Add(Map(argument));
         }
 
-        return null;
+        return genericType;
+    }
+
+    private static NamedTypeReference MapNamedType(ParsedElement element)
+    {
+        string name = element is IdentifierElement identifier
+            ? identifier.Name
+            : element.Text;
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException(
+                "A parsed named type must have a name.",
+                nameof(element));
+        }
+
+        return new NamedTypeReference(name);
     }
 }

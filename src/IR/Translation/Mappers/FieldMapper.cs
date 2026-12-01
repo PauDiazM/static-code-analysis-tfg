@@ -36,12 +36,15 @@ public class FieldMapper
             yield break;
         }
 
+        ParsedElement typeElement = TypeReferenceMapper.FindTypeElement(
+            variableDeclaration);
+
         foreach (VariableElement variable in GetVariables(variableDeclaration))
         {
             var field = new FieldBlueprint(
                 variable.Name,
                 container.Id,
-                _typeReferenceMapper.Map(variable));
+                _typeReferenceMapper.Map(typeElement, variable.IsNullable));
 
             foreach (string modifier in element.Modifiers)
             {

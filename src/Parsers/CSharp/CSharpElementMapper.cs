@@ -404,13 +404,29 @@ internal sealed class CSharpElementMapper
         switch (syntaxNode)
         {
             case MethodDeclarationSyntax method:
-                return CallableChildren(method.ParameterList, method.Body, method.ExpressionBody);
+                return CallableChildren(
+                    method.ReturnType,
+                    method.ParameterList,
+                    method.Body,
+                    method.ExpressionBody);
             case ConstructorDeclarationSyntax constructor:
-                return CallableChildren(constructor.ParameterList, constructor.Body, constructor.ExpressionBody);
+                return CallableChildren(
+                    null,
+                    constructor.ParameterList,
+                    constructor.Body,
+                    constructor.ExpressionBody);
             case DestructorDeclarationSyntax destructor:
-                return CallableChildren(destructor.ParameterList, destructor.Body, destructor.ExpressionBody);
+                return CallableChildren(
+                    null,
+                    destructor.ParameterList,
+                    destructor.Body,
+                    destructor.ExpressionBody);
             case LocalFunctionStatementSyntax localFunction:
-                return CallableChildren(localFunction.ParameterList, localFunction.Body, localFunction.ExpressionBody);
+                return CallableChildren(
+                    localFunction.ReturnType,
+                    localFunction.ParameterList,
+                    localFunction.Body,
+                    localFunction.ExpressionBody);
             case InvocationExpressionSyntax invocation:
                 return [invocation.Expression, invocation.ArgumentList];
             case MemberAccessExpressionSyntax memberAccess:
@@ -425,10 +441,16 @@ internal sealed class CSharpElementMapper
     }
 
     private static IEnumerable<SyntaxNode> CallableChildren(
+        TypeSyntax? returnType,
         ParameterListSyntax parameterList,
         BlockSyntax? body,
         ArrowExpressionClauseSyntax? expressionBody)
     {
+        if (returnType is not null)
+        {
+            yield return returnType;
+        }
+
         yield return parameterList;
 
         if (body is not null)
