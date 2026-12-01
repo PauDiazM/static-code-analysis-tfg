@@ -34,6 +34,7 @@ Use the common `ParsedElement` for kinds that have no additional normalized data
 | `CallableElement` | `Callable`, `Method`, `Constructor`, or `Destructor` | `Name`, `Modifiers`, optional `ReturnType` |
 | `ParameterElement` | `Parameter` | `Name`, `Type`, `IsNullable` |
 | `LoopElement` | `For`, `ForEach`, `While`, or `DoWhile` | Initializations, condition, updates, iteration variable type/name/source, and body |
+| `GenericNameElement` | `GenericName` | `BaseType`, parsed `ArgumentTypes` |
 | `ImportElement` | `Import` | `ImportedName`, optional `Alias` |
 | `IdentifierElement` | `Identifier` | `Name` |
 | `LiteralElement` | `Literal` | `Value` |
@@ -50,7 +51,8 @@ Properties that do not apply should not be added as empty placeholders to the ba
 - A namespace contains its nested namespaces and declarations.
 - A type declaration contains its members and, when represented, its inheritance information.
 - An enum member is a `DeclarationElement`; an optional `EqualsValue` child carries its explicit value expression.
-- A callable contains its parameter list, followed by its body or expression body when present.
+- A callable contains its optional return-type node, parameter list, and body or expression body when present.
+- A typed declaration includes its parsed type node in `Children`; generic arguments and array dimensions remain structural nodes rather than requiring consumers to parse `Text`.
 - Callable kinds should preserve whether a declaration is a method, constructor, or destructor so translation can use `Kind`.
 - A loop preserves its child nodes in source order and exposes their structural roles through `LoopElement`.
 - An invocation contains the invoked expression and its argument-list node.
