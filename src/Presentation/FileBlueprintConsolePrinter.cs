@@ -1,22 +1,15 @@
-
 using System.Text;
 using IR;
 using IR.Callables;
+using IR.Expressions;
 using IR.Members;
 using IR.Organization;
 using IR.References;
+using IR.Statements;
 using IR.Types;
 using IR.Variables;
 
 namespace Presentation;
-
-enum LocationOptions
-{
-    None,
-    Span,
-    LineAndCol,
-    All
-}
 
 public class FileBlueprintConsolePrinter
 {
@@ -24,51 +17,48 @@ public class FileBlueprintConsolePrinter
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        StringBuilder builder = new();
+        var builder = new StringBuilder();
+        AppendLine(
+            builder,
+            0,
+            $"{FormatLabelValue("File", file.FileName)}{GetLocationInfo(file)}");
+        AppendLine(builder, 1, FormatLabelValue("Path", file.FilePath));
+        AppendLine(builder, 1, FormatLabelValue("Language", file.LanguageId.ToString()));
 
-        builder.AppendLine($"File Name: {file.FileName}");
-        builder.AppendLine($"File Path: {file.FilePath}");
-        builder.AppendLine($"Language: {file.LanguageId}");
-        builder.AppendLine(GetLocationInfo(file, LocationOptions.All));
-        builder.AppendLine();
-
-        PrintImports(file, builder);
+        foreach (ImportBlueprint import in file.Imports)
+        {
+            PrintImport(import, builder, 1);
+        }
 
         foreach (Blueprint declaration in file.Declarations)
         {
-            PrintDeclaration(declaration, builder, 0);
+            PrintDeclaration(declaration, builder, 1);
         }
 
         Console.Write(builder.ToString());
     }
 
-    private static void PrintImports(FileBlueprint file, StringBuilder builder)
+    private static void PrintImport(
+        ImportBlueprint import,
+        StringBuilder builder,
+        int indentation)
     {
-        if (file.Imports.Count == 0)
-            return;
+        string modifiers = string.Join(
+            " ",
+            new[]
+            {
+                import.IsGlobal ? "global" : null,
+                import.IsStatic ? "static" : null
+            }.Where(value => value is not null));
+        string prefix = modifiers.Length == 0 ? string.Empty : $"{modifiers} ";
+        string alias = import.Alias is null ? string.Empty : $" as {import.Alias}";
 
-        builder.AppendLine("Imports:");
-
-        foreach (ImportBlueprint import in file.Imports)
-        {
-            builder.Append("  ");
-
-            if (import.IsGlobal)
-                builder.Append("global ");
-
-            if (import.IsStatic)
-                builder.Append("static ");
-
-            builder.Append(import.ImportedName + 
-                GetLocationInfo(import, LocationOptions.LineAndCol));
-
-            if (!string.IsNullOrWhiteSpace(import.Alias))
-                builder.Append($" as {import.Alias}");
-
-            builder.AppendLine();
-        }
-
-        builder.AppendLine();
+        AppendLine(
+            builder,
+            indentation,
+            $"{FormatLabelValue("Import", $"{prefix}{import.ImportedName}{alias}")}" +
+            GetLocationInfo(import));
+        PrintReference(import.Declaration, "Declaration", builder, indentation + 1);
     }
 
     private static void PrintDeclaration(
@@ -79,7 +69,15 @@ public class FileBlueprintConsolePrinter
         switch (declaration)
         {
             case NamespaceBlueprint namespaceBlueprint:
-                PrintNamespace(namespaceBlueprint, builder, indentation);
+                AppendLine(
+                    builder,
+                    indentation,
+                    $"{FormatLabelValue("Namespace", namespaceBlueprint.Name)}" +
+                    GetLocationInfo(namespaceBlueprint));
+                foreach (Blueprint child in namespaceBlueprint.Declarations)
+                {
+                    PrintDeclaration(child, builder, indentation + 1);
+                }
                 break;
 
             case CompoundTypeBlueprint compoundType:
@@ -87,24 +85,12 @@ public class FileBlueprintConsolePrinter
                 break;
 
             default:
-                AppendLine(builder, indentation,
-                    $"Unsupported declaration: {declaration.GetType().Name}");
+                AppendLine(
+                    builder,
+                    indentation,
+                    $"{FormatLabelValue("Declaration", declaration.GetType().Name)}" +
+                    GetLocationInfo(declaration));
                 break;
-        }
-
-    }
-
-    private static void PrintNamespace(
-        NamespaceBlueprint namespaceBlueprint,
-        StringBuilder builder,
-        int indentation)
-    {
-        AppendLine(builder, indentation, $"Namespace: {namespaceBlueprint.Name}" + 
-            GetLocationInfo(namespaceBlueprint, LocationOptions.LineAndCol));
-
-        foreach (Blueprint declaration in namespaceBlueprint.Declarations)
-        {
-            PrintDeclaration(declaration, builder, indentation + 1);
         }
     }
 
@@ -113,32 +99,29 @@ public class FileBlueprintConsolePrinter
         StringBuilder builder,
         int indentation)
     {
-        AppendLine(builder, indentation, $"{type.Kind}: {type.Name}" + 
-            GetLocationInfo(type, LocationOptions.LineAndCol));
+        AppendLine(
+            builder,
+            indentation,
+            $"{FormatLabelValue(type.Kind.ToString(), type.Name)}{GetLocationInfo(type)}");
 
-        if (type.BaseTypes.Count > 0)
+        if (type.Characteristics != CompoundTypeCharacteristics.None)
         {
-            AppendLine(builder, indentation + 1, "Base types:");
-
-            foreach (TypeReference baseType in type.BaseTypes)
-            {
-                AppendLine(builder, indentation + 2, FormatType(baseType));
-            }
+            AppendLine(
+                builder,
+                indentation + 1,
+                FormatLabelValue("Characteristics", type.Characteristics.ToString()));
         }
 
-        if (type.ImplementedInterfaces.Count > 0)
-        {
-            AppendLine(builder, indentation + 1, "Implemented interfaces:");
-
-            foreach (TypeReference implementedInterface in type.ImplementedInterfaces)
-            {
-                AppendLine(builder, indentation + 2, FormatType(implementedInterface));
-            }
-        }
+        PrintTypes("Base types", type.BaseTypes, builder, indentation + 1);
+        PrintTypes(
+            "Implemented interfaces",
+            type.ImplementedInterfaces,
+            builder,
+            indentation + 1);
 
         foreach (FieldBlueprint field in type.Fields)
         {
-            PrintField(field, builder, indentation + 1);
+            PrintVariable(field, "Field", builder, indentation + 1);
         }
 
         foreach (PropertyBlueprint property in type.Properties)
@@ -162,47 +145,17 @@ public class FileBlueprintConsolePrinter
         }
     }
 
-    private static void PrintCallable(
-        CallableBlueprint callable,
-        string kind,
+    private static void PrintTypes(
+        string label,
+        IEnumerable<TypeReference> types,
         StringBuilder builder,
         int indentation)
     {
-        string parameters = string.Join(
-            ", ",
-            callable.Parameters.Select(
-                parameter => $"{FormatType(parameter.Type)} {parameter.Name}"));
-        string modifiers = callable.Modifiers == CallableModifiers.None
-            ? string.Empty
-            : $"{callable.Modifiers} ";
-        string returnType = callable is ConstructorBlueprint or DestructorBlueprint
-            ? string.Empty
-            : $"{FormatType(callable.ReturnType)} ";
-        string body = callable.Body is null
-            ? string.Empty
-            : $" | Statements: {callable.Body.Statements.Count}";
-
-        AppendLine(
-            builder,
-            indentation,
-            $"{kind}: {modifiers}{returnType}{callable.Name}({parameters}){body}" +
-                GetLocationInfo(callable, LocationOptions.LineAndCol));
-    }
-
-    private static void PrintField(
-        FieldBlueprint field,
-        StringBuilder builder,
-        int indentation)
-    {
-        string modifiers = field.Modifiers.Count > 0
-            ? $"{string.Join(" ", field.Modifiers)} "
-            : string.Empty;
-
-        AppendLine(
-            builder,
-            indentation,
-            $"Field: {modifiers}{FormatType(field.Type)} {field.Name}" + 
-                GetLocationInfo(field, LocationOptions.LineAndCol));
+        foreach (TypeReference type in types)
+        {
+            AppendLine(builder, indentation, FormatLabelValue(label, FormatType(type)));
+            PrintTypeReference(type, builder, indentation + 1);
+        }
     }
 
     private static void PrintProperty(
@@ -210,48 +163,495 @@ public class FileBlueprintConsolePrinter
         StringBuilder builder,
         int indentation)
     {
+        string modifiers = FormatModifiers(property.Modifiers);
         AppendLine(
             builder,
             indentation,
-            $"Property: {FormatType(property.Type)} {property.Name}" + 
-                GetLocationInfo(property, LocationOptions.LineAndCol));
+            $"{FormatLabelValue("Property", $"{modifiers}{FormatType(property.Type)} {property.Name}")}" +
+            GetLocationInfo(property));
+        PrintTypeReference(property.Type, builder, indentation + 1);
 
         if (property.Getter is not null)
         {
-            AppendLine(
-                builder,
-                indentation + 1,
-                GetAccessorModifiers(property.Getter) + 
-                property.Getter.AccessorKind.ToString());
+            PrintAccessor(property.Getter, builder, indentation + 1);
         }
 
         if (property.Setter is not null)
         {
-            AppendLine(
-                builder,
-                indentation + 1,
-                GetAccessorModifiers(property.Setter) +
-                property.Setter.AccessorKind.ToString());
+            PrintAccessor(property.Setter, builder, indentation + 1);
         }
+    }
+
+    private static void PrintAccessor(
+        PropertyAccessorBlueprint accessor,
+        StringBuilder builder,
+        int indentation)
+    {
+        AppendLine(
+            builder,
+            indentation,
+            FormatLabelValue(
+                "Accessor",
+                $"{FormatModifiers(accessor.Modifiers)}{accessor.AccessorKind}"));
+        if (accessor.Body is not null)
+        {
+            PrintStatement(accessor.Body, builder, indentation + 1);
+        }
+    }
+
+    private static void PrintCallable(
+        CallableBlueprint callable,
+        string kind,
+        StringBuilder builder,
+        int indentation)
+    {
+        string modifiers = callable.Modifiers == CallableModifiers.None
+            ? string.Empty
+            : $"{callable.Modifiers} ";
+        string returnType = callable is ConstructorBlueprint or DestructorBlueprint
+            ? string.Empty
+            : $"{FormatType(callable.ReturnType)} ";
+        AppendLine(
+            builder,
+            indentation,
+            $"{FormatLabelValue(kind, $"{modifiers}{returnType}{callable.Name}")}" +
+            GetLocationInfo(callable));
+
+        if (callable.ReturnType is not NamedTypeReference)
+        {
+            AppendLine(builder, indentation + 1, "Return type details");
+            PrintTypeReference(callable.ReturnType, builder, indentation + 2);
+        }
+
+        foreach (ParameterBlueprint parameter in callable.Parameters)
+        {
+            PrintVariable(parameter, "Parameter", builder, indentation + 1);
+            if (parameter.PassingModifiers.Count > 0)
+            {
+                AppendLine(
+                    builder,
+                    indentation + 2,
+                    FormatLabelValue(
+                        "Passing modifiers",
+                        string.Join(" ", parameter.PassingModifiers)));
+            }
+        }
+
+        if (callable.Body is not null)
+        {
+            AppendLine(builder, indentation + 1, "Body");
+            PrintStatement(callable.Body, builder, indentation + 2);
+        }
+    }
+
+    private static void PrintVariable(
+        VariableBlueprint variable,
+        string kind,
+        StringBuilder builder,
+        int indentation)
+    {
+        AppendLine(
+            builder,
+            indentation,
+            $"{FormatLabelValue(kind, $"{FormatModifiers(variable.Modifiers)}{FormatType(variable.Type)} {variable.Name}")}" +
+            (variable is FieldBlueprint ? GetLocationInfo(variable) : string.Empty));
+        PrintTypeReference(variable.Type, builder, indentation + 1);
+
+        if (variable.IsMutable.HasValue)
+        {
+            AppendLine(builder, indentation + 1, $"Mutable: {variable.IsMutable.Value}");
+        }
+
+        if (variable.InitialValue is not null)
+        {
+            AppendLine(builder, indentation + 1, "Initial value");
+            PrintExpression(variable.InitialValue, builder, indentation + 2);
+        }
+    }
+
+    private static void PrintStatement(
+        StatementBlueprint statement,
+        StringBuilder builder,
+        int indentation)
+    {
+        switch (statement)
+        {
+            case BlockStatementBlueprint block:
+                AppendLine(builder, indentation, "Block");
+                foreach (StatementBlueprint child in block.Statements)
+                {
+                    PrintStatement(child, builder, indentation + 1);
+                }
+                break;
+
+            case VariableDeclarationStatementBlueprint declaration:
+                AppendLine(
+                    builder,
+                    indentation,
+                    "Variable declaration");
+                foreach (LocalVariableBlueprint variable in declaration.Variables)
+                {
+                    PrintVariable(variable, "Local Variable", builder, indentation + 1);
+                }
+                break;
+
+            case ExpressionStatementBlueprint expressionStatement:
+                AppendLine(
+                    builder,
+                    indentation,
+                    "Expression statement");
+                if (expressionStatement.Expression is not null)
+                {
+                    PrintExpression(
+                        expressionStatement.Expression,
+                        builder,
+                        indentation + 1);
+                }
+                break;
+
+            case ConditionalStatementBlueprint conditional:
+                AppendLine(
+                    builder,
+                    indentation,
+                    "Conditional");
+                if (conditional.Condition is not null)
+                {
+                    AppendLine(builder, indentation + 1, "Condition");
+                    PrintExpression(conditional.Condition, builder, indentation + 2);
+                }
+                if (conditional.WhenTrue is not null)
+                {
+                    AppendLine(builder, indentation + 1, "When true");
+                    PrintStatement(conditional.WhenTrue, builder, indentation + 2);
+                }
+                if (conditional.WhenFalse is not null)
+                {
+                    AppendLine(builder, indentation + 1, "When false");
+                    PrintStatement(conditional.WhenFalse, builder, indentation + 2);
+                }
+                break;
+
+            case LoopStatementBlueprint loop:
+                PrintLoop(loop, builder, indentation);
+                break;
+
+            default:
+                AppendLine(
+                    builder,
+                    indentation,
+                    $"Statement: {statement.GetType().Name}");
+                break;
+        }
+    }
+
+    private static void PrintLoop(
+        LoopStatementBlueprint loop,
+        StringBuilder builder,
+        int indentation)
+    {
+        AppendLine(builder, indentation, $"Loop: {loop.Kind}");
+
+        foreach (StatementBlueprint initialization in loop.Initializations)
+        {
+            AppendLine(builder, indentation + 1, "Initialization");
+            PrintStatement(initialization, builder, indentation + 2);
+        }
+
+        if (loop.Condition is not null)
+        {
+            AppendLine(builder, indentation + 1, "Condition");
+            PrintExpression(loop.Condition, builder, indentation + 2);
+        }
+
+        if (loop.IterationVariable is not null)
+        {
+            PrintVariable(
+                loop.IterationVariable,
+                "Iteration variable",
+                builder,
+                indentation + 1);
+        }
+
+        if (loop.IterationSource is not null)
+        {
+            AppendLine(builder, indentation + 1, "Iteration source");
+            PrintExpression(loop.IterationSource, builder, indentation + 2);
+        }
+
+        foreach (ExpressionBlueprint update in loop.Updates)
+        {
+            AppendLine(builder, indentation + 1, "Update");
+            PrintExpression(update, builder, indentation + 2);
+        }
+
+        if (loop.Body is not null)
+        {
+            AppendLine(builder, indentation + 1, "Body");
+            PrintStatement(loop.Body, builder, indentation + 2);
+        }
+    }
+
+    private static void PrintExpression(
+        ExpressionBlueprint expression,
+        StringBuilder builder,
+        int indentation)
+    {
+        string description = expression switch
+        {
+            AssignmentExpressionBlueprint assignment =>
+                FormatLabelValue("Assignment", assignment.OperatorKind.ToString()),
+            BinaryExpressionBlueprint binary =>
+                FormatLabelValue("Binary expression", binary.OperatorKind.ToString()),
+            IdentifierExpressionBlueprint identifier =>
+                FormatLabelValue("Identifier", identifier.Identifier),
+            InvocationExpressionBlueprint => "Invocation",
+            LiteralExpressionBlueprint literal =>
+                FormatLabelValue("Literal", FormatLiteral(literal.Value)),
+            MemberAccessExpressionBlueprint memberAccess =>
+                FormatLabelValue("Member access", memberAccess.Name),
+            IndexerExpressionBlueprint => "Indexer",
+            InterpolatedStringExpressionBlueprint => "Interpolated string",
+            ObjectCreationExpressionBlueprint creation =>
+                FormatLabelValue("Object creation", FormatType(creation.InstantiatedType)),
+            UnaryExpressionBlueprint unary =>
+                FormatLabelValue("Unary expression", unary.OperatorKind.ToString()),
+            _ => $"Expression: {expression.GetType().Name}"
+        };
+
+        if (expression.ResultType is not null)
+        {
+            description +=
+                $" | {FormatLabelValue("Result type", FormatType(expression.ResultType))}";
+        }
+
+        AppendLine(builder, indentation, description);
+
+        switch (expression)
+        {
+            case AssignmentExpressionBlueprint assignment:
+                PrintOptionalExpression("Left operand", assignment.LeftOperand, builder, indentation);
+                PrintOptionalExpression("Right operand", assignment.RightOperand, builder, indentation);
+                break;
+
+            case BinaryExpressionBlueprint binary:
+                PrintOptionalExpression("Left operand", binary.LeftOperand, builder, indentation);
+                PrintOptionalExpression("Right operand", binary.RightOperand, builder, indentation);
+                break;
+
+            case IdentifierExpressionBlueprint identifier:
+                PrintReference(identifier.Declaration, "Declaration", builder, indentation + 1);
+                break;
+
+            case InvocationExpressionBlueprint invocation:
+                PrintOptionalExpression("Target", invocation.Target, builder, indentation);
+                foreach (ExpressionBlueprint argument in invocation.Arguments)
+                {
+                    AppendLine(builder, indentation + 1, "Argument");
+                    PrintExpression(argument, builder, indentation + 2);
+                }
+                PrintReference(invocation.Callable, "Callable", builder, indentation + 1);
+                break;
+
+            case MemberAccessExpressionBlueprint memberAccess:
+                PrintOptionalExpression(
+                    "Parent expression",
+                    memberAccess.ParentExpression,
+                    builder,
+                    indentation);
+                PrintReference(memberAccess.Declaration, "Declaration", builder, indentation + 1);
+                break;
+
+            case IndexerExpressionBlueprint indexer:
+                PrintOptionalExpression("Target", indexer.Target, builder, indentation);
+                foreach (ExpressionBlueprint index in indexer.Indices)
+                {
+                    AppendLine(builder, indentation + 1, "Index");
+                    PrintExpression(index, builder, indentation + 2);
+                }
+                break;
+
+            case InterpolatedStringExpressionBlueprint interpolatedString:
+                foreach (ExpressionBlueprint interpolation in interpolatedString.Interpolations)
+                {
+                    AppendLine(builder, indentation + 1, "Interpolation");
+                    PrintExpression(interpolation, builder, indentation + 2);
+                }
+                break;
+
+            case ObjectCreationExpressionBlueprint creation:
+                AppendLine(
+                    builder,
+                    indentation + 1,
+                    FormatLabelValue(
+                        "Instantiated type",
+                        FormatType(creation.InstantiatedType)));
+                PrintTypeReference(creation.InstantiatedType, builder, indentation + 2);
+                foreach (ExpressionBlueprint argument in creation.Arguments)
+                {
+                    AppendLine(builder, indentation + 1, "Argument");
+                    PrintExpression(argument, builder, indentation + 2);
+                }
+                PrintReference(creation.Constructor, "Constructor", builder, indentation + 1);
+                break;
+
+            case UnaryExpressionBlueprint unary:
+                PrintOptionalExpression("Operand", unary.Operand, builder, indentation);
+                break;
+        }
+    }
+
+    private static void PrintOptionalExpression(
+        string label,
+        ExpressionBlueprint? expression,
+        StringBuilder builder,
+        int indentation)
+    {
+        if (expression is null)
+        {
+            return;
+        }
+
+        AppendLine(builder, indentation + 1, label);
+        PrintExpression(expression, builder, indentation + 2);
+    }
+
+    private static void PrintTypeReference(
+        TypeReference type,
+        StringBuilder builder,
+        int indentation)
+    {
+        switch (type)
+        {
+            case GenericTypeReference generic:
+                AppendLine(
+                    builder,
+                    indentation,
+                    FormatLabelValue("Generic type", FormatType(generic)));
+                AppendLine(
+                    builder,
+                    indentation + 1,
+                    FormatLabelValue(
+                        "Generic base",
+                        FormatType(generic.GenericType)));
+                PrintNestedTypeDetails(
+                    generic.GenericType,
+                    builder,
+                    indentation + 2);
+                foreach (TypeReference argument in generic.TypeArguments)
+                {
+                    AppendLine(
+                        builder,
+                        indentation + 1,
+                        FormatLabelValue("Type argument", FormatType(argument)));
+                    PrintNestedTypeDetails(argument, builder, indentation + 2);
+                }
+                break;
+
+            case ArrayTypeReference array:
+                AppendLine(
+                    builder,
+                    indentation,
+                    FormatLabelValue("Array rank", array.Rank.ToString()));
+                AppendLine(
+                    builder,
+                    indentation + 1,
+                    FormatLabelValue(
+                        "Element type",
+                        FormatType(array.ElementType)));
+                PrintNestedTypeDetails(
+                    array.ElementType,
+                    builder,
+                    indentation + 2);
+                break;
+
+            case NamedTypeReference named:
+                if (named.Namespace is not null)
+                {
+                    AppendLine(
+                        builder,
+                        indentation,
+                        FormatLabelValue("Namespace", named.Namespace));
+                }
+                PrintReference(named.ResolvedType, "Resolved type", builder, indentation);
+                break;
+        }
+    }
+
+    private static void PrintNestedTypeDetails(
+        TypeReference type,
+        StringBuilder builder,
+        int indentation)
+    {
+        if (type is GenericTypeReference or ArrayTypeReference)
+        {
+            PrintTypeReference(type, builder, indentation);
+        }
+        else if (type is NamedTypeReference { ResolvedType: not null } named)
+        {
+            PrintReference(named.ResolvedType, "Resolved type", builder, indentation);
+        }
+    }
+
+    private static void PrintReference(
+        Blueprint? reference,
+        string label,
+        StringBuilder builder,
+        int indentation)
+    {
+        if (reference is null)
+        {
+            return;
+        }
+
+        string description = reference switch
+        {
+            NamedBlueprint named => $"{reference.GetType().Name} '{named.Name}'",
+            _ => $"{reference.GetType().Name} ({reference.Id})"
+        };
+        AppendLine(builder, indentation, FormatLabelValue(label, description));
     }
 
     private static string FormatType(TypeReference type)
     {
         string result = type switch
         {
-            NamedTypeReference namedType => namedType.Name,
-
+            NamedTypeReference namedType => namedType.Namespace is null
+                ? namedType.Name
+                : $"{namedType.Namespace}.{namedType.Name}",
             GenericTypeReference genericType =>
                 $"{FormatType(genericType.GenericType)}" +
                 $"<{string.Join(", ", genericType.TypeArguments.Select(FormatType))}>",
-
             ArrayTypeReference arrayType =>
                 $"{FormatType(arrayType.ElementType)}[{new string(',', arrayType.Rank - 1)}]",
-
             _ => type.GetType().Name
         };
 
         return type.IsNullable ? $"{result}?" : result;
+    }
+
+    private static string FormatModifiers(IEnumerable<string> modifiers)
+    {
+        string value = string.Join(" ", modifiers);
+        return value.Length == 0 ? string.Empty : $"{value} ";
+    }
+
+    private static string FormatLiteral(object? value) =>
+        value?.ToString() ?? "null";
+
+    private static string FormatLabelValue(string label, string? value) =>
+        string.IsNullOrWhiteSpace(value) ? label : $"{label}: {value}";
+
+    private static string GetLocationInfo(Blueprint blueprint)
+    {
+        if (blueprint.Location is null)
+        {
+            return string.Empty;
+        }
+
+        var location = blueprint.Location;
+        return
+            $" | Lines: [{location.StartLine}...{location.EndLine}) " +
+            $"Columns: [{location.StartColumn}...{location.EndColumn})";
     }
 
     private static void AppendLine(
@@ -261,46 +661,5 @@ public class FileBlueprintConsolePrinter
     {
         builder.Append(' ', indentation * 2);
         builder.AppendLine(text);
-    }
-
-    private static string GetAccessorModifiers(PropertyAccessorBlueprint accessor)
-    {
-        string modifiers = String.Empty;
-
-        foreach(var modifier in accessor.Modifiers)
-        {
-            modifiers += modifier + " ";
-        }
-
-        return modifiers;
-    }
-
-    private static string GetLocationInfo(Blueprint bp, LocationOptions option)
-    {   
-        if(bp.Location is null)
-            return string.Empty;
-
-        switch(option)
-        {
-            case LocationOptions.Span:
-                return(
-                    $" | Span: [{bp.Location.Span.StartOffset}...{bp.Location.Span.EndOffset})"
-                );
-
-            case LocationOptions.LineAndCol:
-                return(
-                    $" | Lines: [{bp.Location.StartLine}...{bp.Location.EndLine}) " +
-                    $"Columns: [{bp.Location.StartColumn}...{bp.Location.EndColumn})"
-                );
-
-            case LocationOptions.All:
-                return(
-                $" | Span: [{bp.Location.Span.StartOffset}...{bp.Location.Span.EndOffset}) " + 
-                $"Lines: [{bp.Location.StartLine}...{bp.Location.EndLine}) " + 
-                $"Columns: [{bp.Location.StartColumn}...{bp.Location.EndColumn})");
-            
-            default: 
-                return String.Empty;
-        }
     }
 }
