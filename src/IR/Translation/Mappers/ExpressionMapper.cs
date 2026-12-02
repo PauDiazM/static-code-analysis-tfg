@@ -1,0 +1,362 @@
+using IR;
+using IR.Expressions;
+using IR.References;
+using Parsers;
+using Translation.Helpers;
+
+namespace Translation.Mappers;
+
+public class ExpressionMapper
+{
+    private readonly TypeReferenceMapper _typeReferenceMapper;
+
+    public ExpressionMapper(TypeReferenceMapper typeReferenceMapper)
+    {
+        _typeReferenceMapper = typeReferenceMapper
+            ?? throw new ArgumentNullException(nameof(typeReferenceMapper));
+    }
+
+    public ExpressionBlueprint Map(ParsedElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+
+        ExpressionBlueprint blueprint = element.Kind switch
+        {
+            ElementKind.Identifier => MapIdentifier(element),
+            ElementKind.GenericName => new IdentifierExpressionBlueprint(
+                element is GenericNameElement genericName
+                    ? genericName.BaseType
+                    : element.Text),
+            ElementKind.Literal => MapLiteral(element),
+            ElementKind.MemberAccess => MapMemberAccess(element),
+            ElementKind.Invocation => MapInvocation(element),
+            ElementKind.Assignment => MapAssignment(element),
+            ElementKind.BinaryExpression => MapBinary(element),
+            ElementKind.PrefixUnaryExpression
+                or ElementKind.PostfixUnaryExpression
+                or ElementKind.UnaryExpression => MapUnary(element),
+            ElementKind.ObjectCreation => MapObjectCreation(element),
+            ElementKind.ElementAccess => MapIndexer(element),
+            ElementKind.ParenthesizedExpression
+                or ElementKind.Argument
+                or ElementKind.EqualsValue
+                or ElementKind.ArrowExpression => MapWrappedExpression(element),
+            _ => throw new NotSupportedException(
+                $"No expression mapper is available for {element.Kind}.")
+        };
+
+        MapperHelper.SetLocation(blueprint, element);
+        return blueprint;
+    }
+
+    public static bool IsExpressionKind(ElementKind kind) =>
+        kind is ElementKind.Identifier
+            or ElementKind.GenericName
+            or ElementKind.Literal
+            or ElementKind.Invocation
+            or ElementKind.MemberAccess
+            or ElementKind.Assignment
+            or ElementKind.BinaryExpression
+            or ElementKind.PrefixUnaryExpression
+            or ElementKind.PostfixUnaryExpression
+            or ElementKind.UnaryExpression
+            or ElementKind.ObjectCreation
+            or ElementKind.ImplicitObjectCreation
+            or ElementKind.ElementAccess
+            or ElementKind.ParenthesizedExpression
+            or ElementKind.ConditionalExpression
+            or ElementKind.IsExpression
+            or ElementKind.Cast
+            or ElementKind.Await
+            or ElementKind.ConditionalAccess
+            or ElementKind.Lambda
+            or ElementKind.AnonymousMethod
+            or ElementKind.InterpolatedString
+            or ElementKind.ArrayCreation
+            or ElementKind.ImplicitArrayCreation;
+
+    private static IdentifierExpressionBlueprint MapIdentifier(ParsedElement element)
+    {
+        if (element is not IdentifierElement identifier)
+        {
+            throw new ArgumentException(
+                "Expected an IdentifierElement.",
+                nameof(element));
+        }
+
+        return new IdentifierExpressionBlueprint(identifier.Name);
+    }
+
+    private static LiteralExpressionBlueprint MapLiteral(ParsedElement element)
+    {
+        if (element is not LiteralElement literal)
+        {
+            throw new ArgumentException(
+                "Expected a LiteralElement.",
+                nameof(element));
+        }
+
+        return new LiteralExpressionBlueprint(literal.Value);
+    }
+
+    private MemberAccessExpressionBlueprint MapMemberAccess(ParsedElement element)
+    {
+        if (element.Children.Count < 2)
+        {
+            throw new ArgumentException(
+                "A member access must contain a receiver and a member name.",
+                nameof(element));
+        }
+
+        ParsedElement nameElement = element.Children[^1];
+        string name = nameElement switch
+        {
+            IdentifierElement identifier => identifier.Name,
+            GenericNameElement genericName => genericName.BaseType,
+            _ => nameElement.Text
+        };
+
+        var memberAccess = new MemberAccessExpressionBlueprint(name)
+        {
+            ParentExpression = Map(element.Children[0])
+        };
+
+        return memberAccess;
+    }
+
+    private InvocationExpressionBlueprint MapInvocation(ParsedElement element)
+    {
+        ParsedElement? target = element.Children.FirstOrDefault(
+            child => child.Kind != ElementKind.ArgumentList);
+
+        if (target is null)
+        {
+            throw new ArgumentException(
+                "An invocation must contain a target expression.",
+                nameof(element));
+        }
+
+        var invocation = new InvocationExpressionBlueprint
+        {
+            Target = Map(target)
+        };
+
+        ParsedElement? arguments = element.Children.FirstOrDefault(
+            child => child.Kind == ElementKind.ArgumentList);
+        if (arguments is not null)
+        {
+            foreach (ParsedElement argument in arguments.Children)
+            {
+                invocation.AddArgument(Map(argument));
+            }
+        }
+
+        return invocation;
+    }
+
+    private AssignmentExpressionBlueprint MapAssignment(ParsedElement element)
+    {
+        OperatorElement operation = GetOperator(element);
+        List<ParsedElement> operands = GetExpressionChildren(element);
+        if (operands.Count != 2)
+        {
+            throw new ArgumentException(
+                "An assignment must contain exactly two operands.",
+                nameof(element));
+        }
+
+        var assignment = new AssignmentExpressionBlueprint(
+            MapAssignmentOperator(operation.Operator))
+        {
+            LeftOperand = Map(operands[0]),
+            RightOperand = Map(operands[1])
+        };
+
+        return assignment;
+    }
+
+    private BinaryExpressionBlueprint MapBinary(ParsedElement element)
+    {
+        OperatorElement operation = GetOperator(element);
+        List<ParsedElement> operands = GetExpressionChildren(element);
+        if (operands.Count != 2)
+        {
+            throw new ArgumentException(
+                "A binary expression must contain exactly two operands.",
+                nameof(element));
+        }
+
+        return new BinaryExpressionBlueprint(
+            MapBinaryOperator(operation.Operator))
+        {
+            LeftOperand = Map(operands[0]),
+            RightOperand = Map(operands[1])
+        };
+    }
+
+    private UnaryExpressionBlueprint MapUnary(ParsedElement element)
+    {
+        OperatorElement operation = GetOperator(element);
+        ParsedElement operand = GetExpressionChildren(element).SingleOrDefault()
+            ?? throw new ArgumentException(
+                "A unary expression must contain exactly one operand.",
+                nameof(element));
+
+        var unary = new UnaryExpressionBlueprint(
+            MapUnaryOperator(operation.Operator, element.Kind));
+        unary.SetOperand(Map(operand));
+        return unary;
+    }
+
+    private ObjectCreationExpressionBlueprint MapObjectCreation(ParsedElement element)
+    {
+        ParsedElement? typeElement = element.Children.FirstOrDefault(
+            child => child.Kind is not ElementKind.ArgumentList
+                and not ElementKind.Initializer);
+        if (typeElement is null)
+        {
+            throw new ArgumentException(
+                "Object creation must contain a type.",
+                nameof(element));
+        }
+
+        if (element.Children.Any(child => child.Kind == ElementKind.Initializer))
+        {
+            throw new NotSupportedException(
+                "Object initializers are not represented in the IR.");
+        }
+
+        var creation = new ObjectCreationExpressionBlueprint(
+            _typeReferenceMapper.Map(typeElement));
+
+        ParsedElement? arguments = element.Children.FirstOrDefault(
+            child => child.Kind == ElementKind.ArgumentList);
+        if (arguments is not null)
+        {
+            foreach (ParsedElement argument in arguments.Children)
+            {
+                creation.AddArgument(Map(argument));
+            }
+        }
+
+        return creation;
+    }
+
+    private IndexerExpressionBlueprint MapIndexer(ParsedElement element)
+    {
+        ParsedElement? target = element.Children.FirstOrDefault(
+            child => child.Kind != ElementKind.ArgumentList);
+        if (target is null)
+        {
+            throw new ArgumentException(
+                "An element access must contain a target expression.",
+                nameof(element));
+        }
+
+        var indexer = new IndexerExpressionBlueprint
+        {
+            Target = Map(target)
+        };
+
+        ParsedElement? arguments = element.Children.FirstOrDefault(
+            child => child.Kind == ElementKind.ArgumentList);
+        if (arguments is not null)
+        {
+            foreach (ParsedElement argument in arguments.Children)
+            {
+                indexer.AddIndex(Map(argument));
+            }
+        }
+
+        return indexer;
+    }
+
+    private ExpressionBlueprint MapWrappedExpression(ParsedElement element)
+    {
+        ParsedElement expression = GetExpressionChildren(element).SingleOrDefault()
+            ?? throw new ArgumentException(
+                $"{element.Kind} must contain exactly one expression.",
+                nameof(element));
+
+        return Map(expression);
+    }
+
+    private static OperatorElement GetOperator(ParsedElement element) =>
+        element as OperatorElement
+        ?? throw new ArgumentException(
+            $"Expected an OperatorElement for {element.Kind}.",
+            nameof(element));
+
+    private static List<ParsedElement> GetExpressionChildren(ParsedElement element) =>
+        element.Children
+            .Where(child => IsExpressionKind(child.Kind))
+            .ToList();
+
+    private static BinaryOperatorKind MapBinaryOperator(string operation) =>
+        operation switch
+        {
+            "+" => BinaryOperatorKind.Add,
+            "-" => BinaryOperatorKind.Subtract,
+            "*" => BinaryOperatorKind.Multiply,
+            "/" => BinaryOperatorKind.Divide,
+            "%" => BinaryOperatorKind.Remainder,
+            "==" => BinaryOperatorKind.Equal,
+            "!=" => BinaryOperatorKind.NotEqual,
+            "<" => BinaryOperatorKind.LessThan,
+            "<=" => BinaryOperatorKind.LessThanOrEqual,
+            ">" => BinaryOperatorKind.GreaterThan,
+            ">=" => BinaryOperatorKind.GreaterThanOrEqual,
+            "&&" => BinaryOperatorKind.LogicalAnd,
+            "||" => BinaryOperatorKind.LogicalOr,
+            "&" => BinaryOperatorKind.BitwiseAnd,
+            "|" => BinaryOperatorKind.BitwiseOr,
+            "^" => BinaryOperatorKind.ExclusiveOr,
+            "<<" => BinaryOperatorKind.LeftShift,
+            ">>" => BinaryOperatorKind.RightShift,
+            ">>>" => BinaryOperatorKind.UnsignedRightShift,
+            "??" => BinaryOperatorKind.NullCoalescing,
+            _ => throw new NotSupportedException(
+                $"Binary operator '{operation}' is not supported.")
+        };
+
+    private static AssignmentOperatorKind MapAssignmentOperator(string operation) =>
+        operation switch
+        {
+            "=" => AssignmentOperatorKind.Assign,
+            "+=" => AssignmentOperatorKind.Add,
+            "-=" => AssignmentOperatorKind.Subtract,
+            "*=" => AssignmentOperatorKind.Multiply,
+            "/=" => AssignmentOperatorKind.Divide,
+            "%=" => AssignmentOperatorKind.Remainder,
+            "&=" => AssignmentOperatorKind.BitwiseAnd,
+            "|=" => AssignmentOperatorKind.BitwiseOr,
+            "^=" => AssignmentOperatorKind.ExclusiveOr,
+            "<<=" => AssignmentOperatorKind.LeftShift,
+            ">>=" => AssignmentOperatorKind.RightShift,
+            ">>>=" => AssignmentOperatorKind.UnsignedRightShift,
+            "??=" => AssignmentOperatorKind.NullCoalescing,
+            _ => throw new NotSupportedException(
+                $"Assignment operator '{operation}' is not supported.")
+        };
+
+    private static UnaryOperatorKind MapUnaryOperator(
+        string operation,
+        ElementKind kind) =>
+        operation switch
+        {
+            "+" => UnaryOperatorKind.Plus,
+            "-" => UnaryOperatorKind.Negate,
+            "!" => UnaryOperatorKind.LogicalNot,
+            "~" => UnaryOperatorKind.BitwiseNot,
+            "++" when kind == ElementKind.PostfixUnaryExpression
+                => UnaryOperatorKind.PostIncrement,
+            "++" => UnaryOperatorKind.PreIncrement,
+            "--" when kind == ElementKind.PostfixUnaryExpression
+                => UnaryOperatorKind.PostDecrement,
+            "--" => UnaryOperatorKind.PreDecrement,
+            "&" => UnaryOperatorKind.AddressOf,
+            "*" => UnaryOperatorKind.Dereference,
+            _ => throw new NotSupportedException(
+                $"Unary operator '{operation}' is not supported.")
+        };
+}
