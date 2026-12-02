@@ -56,6 +56,7 @@ Properties that do not apply should not be added as empty placeholders to the ba
 - Callable kinds should preserve whether a declaration is a method, constructor, or destructor so translation can use `Kind`.
 - A loop preserves its child nodes in source order and exposes their structural roles through `LoopElement`.
 - An invocation contains the invoked expression and its argument-list node.
+- An interpolated string contains `InterpolatedText` and `Interpolation` children in source order. An interpolation contains its expression and may contain additional syntax children.
 - A member access contains the receiver expression and the member-name node.
 - An argument contains its expression.
 - Other constructs contain the meaningful child nodes in source order.

@@ -37,6 +37,7 @@ public class ExpressionMapper
                 or ElementKind.UnaryExpression => MapUnary(element),
             ElementKind.ObjectCreation => MapObjectCreation(element),
             ElementKind.ElementAccess => MapIndexer(element),
+            ElementKind.InterpolatedString => MapInterpolatedString(element),
             ElementKind.ParenthesizedExpression
                 or ElementKind.Argument
                 or ElementKind.EqualsValue
@@ -269,6 +270,44 @@ public class ExpressionMapper
         }
 
         return indexer;
+    }
+
+    private InterpolatedStringExpressionBlueprint MapInterpolatedString(
+        ParsedElement element)
+    {
+        var interpolatedString = new InterpolatedStringExpressionBlueprint();
+
+        foreach (ParsedElement part in element.Children)
+        {
+            switch (part.Kind)
+            {
+                case ElementKind.InterpolatedText:
+                    break;
+
+                case ElementKind.Interpolation:
+                    MapInterpolation(part, interpolatedString);
+                    break;
+
+                default:
+                    throw new NotSupportedException(
+                        $"Interpolated strings do not support parts of kind {part.Kind}.");
+            }
+        }
+
+        return interpolatedString;
+    }
+
+    private void MapInterpolation(
+        ParsedElement element,
+        InterpolatedStringExpressionBlueprint interpolatedString)
+    {
+        ParsedElement expression = element.Children
+            .SingleOrDefault(child => IsExpressionKind(child.Kind))
+            ?? throw new ArgumentException(
+                "An interpolation must contain exactly one supported expression.",
+                nameof(element));
+
+        interpolatedString.AddInterpolation(Map(expression));
     }
 
     private ExpressionBlueprint MapWrappedExpression(ParsedElement element)
