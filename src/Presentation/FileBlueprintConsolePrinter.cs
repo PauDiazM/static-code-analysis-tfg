@@ -1,6 +1,7 @@
 
 using System.Text;
 using IR;
+using IR.Callables;
 using IR.Members;
 using IR.Organization;
 using IR.References;
@@ -145,7 +146,47 @@ public class FileBlueprintConsolePrinter
             PrintProperty(property, builder, indentation + 1);
         }
 
-        // Other member types will be added as their mappers are implemented.
+        foreach (MethodBlueprint method in type.Methods)
+        {
+            PrintCallable(method, "Method", builder, indentation + 1);
+        }
+
+        foreach (ConstructorBlueprint constructor in type.Constructors)
+        {
+            PrintCallable(constructor, "Constructor", builder, indentation + 1);
+        }
+
+        foreach (DestructorBlueprint destructor in type.Destructors)
+        {
+            PrintCallable(destructor, "Destructor", builder, indentation + 1);
+        }
+    }
+
+    private static void PrintCallable(
+        CallableBlueprint callable,
+        string kind,
+        StringBuilder builder,
+        int indentation)
+    {
+        string parameters = string.Join(
+            ", ",
+            callable.Parameters.Select(
+                parameter => $"{FormatType(parameter.Type)} {parameter.Name}"));
+        string modifiers = callable.Modifiers == CallableModifiers.None
+            ? string.Empty
+            : $"{callable.Modifiers} ";
+        string returnType = callable is ConstructorBlueprint or DestructorBlueprint
+            ? string.Empty
+            : $"{FormatType(callable.ReturnType)} ";
+        string body = callable.Body is null
+            ? string.Empty
+            : $" | Statements: {callable.Body.Statements.Count}";
+
+        AppendLine(
+            builder,
+            indentation,
+            $"{kind}: {modifiers}{returnType}{callable.Name}({parameters}){body}" +
+                GetLocationInfo(callable, LocationOptions.LineAndCol));
     }
 
     private static void PrintField(
@@ -203,6 +244,9 @@ public class FileBlueprintConsolePrinter
             GenericTypeReference genericType =>
                 $"{FormatType(genericType.GenericType)}" +
                 $"<{string.Join(", ", genericType.TypeArguments.Select(FormatType))}>",
+
+            ArrayTypeReference arrayType =>
+                $"{FormatType(arrayType.ElementType)}[{new string(',', arrayType.Rank - 1)}]",
 
             _ => type.GetType().Name
         };

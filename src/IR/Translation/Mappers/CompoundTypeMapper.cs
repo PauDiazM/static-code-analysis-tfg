@@ -1,3 +1,4 @@
+using IR.References;
 using IR.Types;
 using Parsers;
 using Translation.Helpers;
@@ -6,22 +7,36 @@ namespace Translation.Mappers;
 public class CompoundTypeMapper
 {
     private readonly FieldMapper _fieldMapper;
+    private readonly EnumMemberMapper _enumMemberMapper;
     private readonly PropertyMapper _propertyMapper;
+    private readonly CallableMapper _callableMapper;
+    private readonly TypeReferenceMapper _typeReferenceMapper;
 
     private readonly Dictionary<ElementKind,
         Action<ParsedElement, CompoundTypeBlueprint>> _memberMappers;
 
     public CompoundTypeMapper(
         FieldMapper fieldMapper,
-        PropertyMapper propertyMapper)
+        EnumMemberMapper enumMemberMapper,
+        PropertyMapper propertyMapper,
+        CallableMapper callableMapper,
+        TypeReferenceMapper typeReferenceMapper)
     {
         _fieldMapper = fieldMapper;
+        _enumMemberMapper = enumMemberMapper;
         _propertyMapper = propertyMapper;
+        _callableMapper = callableMapper;
+        _typeReferenceMapper = typeReferenceMapper;
 
         _memberMappers = new()
         {
             [ElementKind.Field] = MapFields,
-            [ElementKind.Property] = MapProperty
+            [ElementKind.EnumMember] = MapEnumMember,
+            [ElementKind.Property] = MapProperty,
+            [ElementKind.Method] = MapCallable,
+            [ElementKind.Callable] = MapCallable,
+            [ElementKind.Constructor] = MapCallable,
+            [ElementKind.Destructor] = MapCallable
         };
     }
 
@@ -51,10 +66,15 @@ public class CompoundTypeMapper
         var compoundType = new CompoundTypeBlueprint(
             declaration.Name,
             kind);
+        compoundType.Characteristics = MapCharacteristics(declaration.Modifiers);
 
         foreach (ParsedElement child in element.Children)
         {
-            if (_memberMappers.TryGetValue(child.Kind, out var mapper))
+            if (child.Kind == ElementKind.InheritanceList)
+            {
+                MapInheritance(child, compoundType);
+            }
+            else if (_memberMappers.TryGetValue(child.Kind, out var mapper))
             {
                 mapper(child, compoundType);
             }
@@ -100,5 +120,59 @@ public class CompoundTypeMapper
 
         container.AddProperty(
             _propertyMapper.Map(property, container));
+    }
+
+    private void MapEnumMember(
+        ParsedElement element,
+        CompoundTypeBlueprint container) =>
+        container.AddField(_enumMemberMapper.Map(element, container));
+
+    private void MapCallable(
+        ParsedElement element,
+        CompoundTypeBlueprint container) =>
+        _callableMapper.Map(element, container);
+
+    private void MapInheritance(
+        ParsedElement element,
+        CompoundTypeBlueprint container)
+    {
+        ParsedElement[] inheritedTypes = element.Children
+            .Where(child => child.Kind == ElementKind.InheritedType)
+            .ToArray();
+
+        for (int index = 0; index < inheritedTypes.Length; index++)
+        {
+            TypeReference type = _typeReferenceMapper.Map(inheritedTypes[index]);
+            bool isClassBase = index == 0
+                && container.Kind is CompoundTypeKind.Class or CompoundTypeKind.Record;
+
+            if (isClassBase)
+            {
+                container.AddBaseType(type);
+            }
+            else
+            {
+                container.AddImplementedInterface(type);
+            }
+        }
+    }
+
+    private static CompoundTypeCharacteristics MapCharacteristics(
+        IEnumerable<string> modifiers)
+    {
+        CompoundTypeCharacteristics result = CompoundTypeCharacteristics.None;
+        foreach (string modifier in modifiers)
+        {
+            result |= modifier switch
+            {
+                "abstract" => CompoundTypeCharacteristics.Abstract,
+                "sealed" => CompoundTypeCharacteristics.Sealed,
+                "static" => CompoundTypeCharacteristics.Static,
+                "partial" => CompoundTypeCharacteristics.Partial,
+                _ => CompoundTypeCharacteristics.None
+            };
+        }
+
+        return result;
     }
 }

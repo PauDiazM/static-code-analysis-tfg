@@ -23,9 +23,32 @@ public class ParsedResultTranslator
 
         NamespaceMapper namespaceMapper = new();
 
+        ExpressionMapper expressionMapper = new(typeReferenceMapper);
+
+        LocalVariableMapper localVariableMapper = new(
+            typeReferenceMapper,
+            expressionMapper);
+
+        StatementMapper statementMapper = new(
+            expressionMapper,
+            localVariableMapper,
+            typeReferenceMapper);
+
+        ParameterMapper parameterMapper = new(typeReferenceMapper);
+
+        CallableMapper callableMapper = new(
+            typeReferenceMapper,
+            parameterMapper,
+            statementMapper);
+
+        EnumMemberMapper enumMemberMapper = new(expressionMapper);
+
         CompoundTypeMapper compoundTypeMapper = new(
             fieldMapper,
-            propertyMapper);
+            enumMemberMapper,
+            propertyMapper,
+            callableMapper,
+            typeReferenceMapper);
 
         _declarationMapper = new DeclarationMapper(
             namespaceMapper,
