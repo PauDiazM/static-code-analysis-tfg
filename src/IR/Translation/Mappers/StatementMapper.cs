@@ -35,6 +35,7 @@ public class StatementMapper
             ElementKind.LocalDeclaration or ElementKind.VariableDeclaration
                 => MapVariableDeclaration(element),
             ElementKind.ExpressionStatement => MapExpressionStatement(element),
+            ElementKind.Return => MapReturn(element),
             ElementKind.If => MapConditional(element),
             ElementKind.For or ElementKind.ForEach or ElementKind.While
                 or ElementKind.DoWhile => MapLoop(element),
@@ -105,6 +106,19 @@ public class StatementMapper
         return new ExpressionStatementBlueprint
         {
             Expression = _expressionMapper.Map(expression)
+        };
+    }
+
+    private ReturnStatementBlueprint MapReturn(ParsedElement element)
+    {
+        ParsedElement? expression = element.Children
+            .SingleOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+
+        return new ReturnStatementBlueprint
+        {
+            Expression = expression is null
+                ? null
+                : _expressionMapper.Map(expression)
         };
     }
 

@@ -309,6 +309,17 @@ public class FileBlueprintConsolePrinter
                 }
                 break;
 
+            case ReturnStatementBlueprint returnStatement:
+                AppendLine(builder, indentation, "Return");
+                if (returnStatement.Expression is not null)
+                {
+                    PrintExpression(
+                        returnStatement.Expression,
+                        builder,
+                        indentation + 1);
+                }
+                break;
+
             case ConditionalStatementBlueprint conditional:
                 AppendLine(
                     builder,
