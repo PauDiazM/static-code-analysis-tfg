@@ -37,6 +37,7 @@ public class ExpressionMapper
                 or ElementKind.UnaryExpression => MapUnary(element),
             ElementKind.ObjectCreation => MapObjectCreation(element),
             ElementKind.ElementAccess => MapIndexer(element),
+            ElementKind.Initializer => MapArrayInitializer(element),
             ElementKind.InterpolatedString => MapInterpolatedString(element),
             ElementKind.ParenthesizedExpression
                 or ElementKind.Argument
@@ -74,7 +75,8 @@ public class ExpressionMapper
             or ElementKind.AnonymousMethod
             or ElementKind.InterpolatedString
             or ElementKind.ArrayCreation
-            or ElementKind.ImplicitArrayCreation;
+            or ElementKind.ImplicitArrayCreation
+            or ElementKind.Initializer;
 
     private static IdentifierExpressionBlueprint MapIdentifier(ParsedElement element)
     {
@@ -270,6 +272,25 @@ public class ExpressionMapper
         }
 
         return indexer;
+    }
+
+    private ArrayInitializerExpressionBlueprint MapArrayInitializer(
+        ParsedElement element)
+    {
+        var initializer = new ArrayInitializerExpressionBlueprint();
+
+        foreach (ParsedElement child in element.Children)
+        {
+            if (!IsExpressionKind(child.Kind))
+            {
+                throw new NotSupportedException(
+                    $"Array initializers do not support elements of kind {child.Kind}.");
+            }
+
+            initializer.AddElement(Map(child));
+        }
+
+        return initializer;
     }
 
     private InterpolatedStringExpressionBlueprint MapInterpolatedString(

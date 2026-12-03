@@ -410,6 +410,7 @@ public class FileBlueprintConsolePrinter
             MemberAccessExpressionBlueprint memberAccess =>
                 FormatLabelValue("Member access", memberAccess.Name),
             IndexerExpressionBlueprint => "Indexer",
+            ArrayInitializerExpressionBlueprint => "Array initializer",
             InterpolatedStringExpressionBlueprint => "Interpolated string",
             ObjectCreationExpressionBlueprint creation =>
                 FormatLabelValue("Object creation", FormatType(creation.InstantiatedType)),
@@ -467,6 +468,14 @@ public class FileBlueprintConsolePrinter
                 {
                     AppendLine(builder, indentation + 1, "Index");
                     PrintExpression(index, builder, indentation + 2);
+                }
+                break;
+
+            case ArrayInitializerExpressionBlueprint arrayInitializer:
+                foreach (ExpressionBlueprint element in arrayInitializer.Elements)
+                {
+                    AppendLine(builder, indentation + 1, "Element");
+                    PrintExpression(element, builder, indentation + 2);
                 }
                 break;
 

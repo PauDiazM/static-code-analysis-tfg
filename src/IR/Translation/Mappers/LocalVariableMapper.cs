@@ -50,6 +50,11 @@ public class LocalVariableMapper
                     $"The initializer for '{element.Name}' has no supported expression.");
 
             ExpressionBlueprint initialValue = _expressionMapper.Map(expression);
+            if (initialValue is ArrayInitializerExpressionBlueprint)
+            {
+                initialValue.ResultType = blueprint.Type;
+            }
+
             blueprint.InitialValue = initialValue;
         }
 
