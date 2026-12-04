@@ -9,16 +9,20 @@ public class PropertyMapper
 {
     private readonly TypeReferenceMapper _typeReferenceMapper;
     private readonly PropertyAccessorMapper _accessorMapper;
+    private readonly ExpressionMapper _expressionMapper;
 
     public PropertyMapper(
         TypeReferenceMapper typeReferenceMapper,
-        PropertyAccessorMapper accessorMapper)
+        PropertyAccessorMapper accessorMapper,
+        ExpressionMapper expressionMapper)
     {
         _typeReferenceMapper = typeReferenceMapper
             ?? throw new ArgumentNullException(nameof(typeReferenceMapper));
 
         _accessorMapper = accessorMapper
             ?? throw new ArgumentNullException(nameof(accessorMapper));
+        _expressionMapper = expressionMapper
+            ?? throw new ArgumentNullException(nameof(expressionMapper));
     }
 
     public PropertyBlueprint Map(
@@ -38,6 +42,19 @@ public class PropertyMapper
         foreach (string modifier in element.Modifiers)
         {
             property.AddModifier(modifier);
+        }
+
+        ParsedElement? initializer = element.Children
+            .FirstOrDefault(child => child.Kind == ElementKind.EqualsValue);
+        if (initializer is not null)
+        {
+            ParsedElement? value = initializer.Children
+                .FirstOrDefault(child =>
+                    ExpressionMapper.IsExpressionKind(child.Kind));
+            if (value is not null)
+            {
+                property.InitialValue = _expressionMapper.Map(value);
+            }
         }
 
         foreach (AccessorElement accessor in GetAccessors(element))

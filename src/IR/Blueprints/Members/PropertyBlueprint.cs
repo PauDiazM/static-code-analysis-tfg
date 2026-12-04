@@ -1,3 +1,4 @@
+    using IR.Expressions;
     using IR.References;
 
     namespace IR.Members;
@@ -19,6 +20,7 @@
         }
 
         public TypeReference Type { get; }
+        public ExpressionBlueprint? InitialValue { get; set; }
 
         public Guid ContainerId { get; }
 

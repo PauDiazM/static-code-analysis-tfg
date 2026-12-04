@@ -7,11 +7,16 @@ namespace Translation.Mappers;
 public class FieldMapper
 {
     private readonly TypeReferenceMapper _typeReferenceMapper;
+    private readonly ExpressionMapper _expressionMapper;
 
-    public FieldMapper(TypeReferenceMapper typeReferenceMapper)
+    public FieldMapper(
+        TypeReferenceMapper typeReferenceMapper,
+        ExpressionMapper expressionMapper)
     {
         _typeReferenceMapper = typeReferenceMapper
             ?? throw new ArgumentNullException(nameof(typeReferenceMapper));
+        _expressionMapper = expressionMapper
+            ?? throw new ArgumentNullException(nameof(expressionMapper));
     }
 
     public IEnumerable<FieldBlueprint> Map(
@@ -49,6 +54,19 @@ public class FieldMapper
             foreach (string modifier in element.Modifiers)
             {
                 field.AddModifier(modifier);
+            }
+
+            ParsedElement? initializer = variable.Children
+                .FirstOrDefault(child => child.Kind == ElementKind.EqualsValue);
+            if (initializer is not null)
+            {
+                ParsedElement? value = initializer.Children
+                    .FirstOrDefault(child =>
+                        ExpressionMapper.IsExpressionKind(child.Kind));
+                if (value is not null)
+                {
+                    field.InitialValue = _expressionMapper.Map(value);
+                }
             }
 
             MapperHelper.SetLocation(field, element);

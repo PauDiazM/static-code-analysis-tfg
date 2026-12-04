@@ -13,17 +13,20 @@ public class ParsedResultTranslator
     {
         TypeReferenceMapper typeReferenceMapper = new();
 
-        FieldMapper fieldMapper = new(typeReferenceMapper);
+        ExpressionMapper expressionMapper = new(typeReferenceMapper);
+
+        FieldMapper fieldMapper = new(
+            typeReferenceMapper,
+            expressionMapper);
 
         PropertyAccessorMapper accessorMapper = new();
 
         PropertyMapper propertyMapper = new(
             typeReferenceMapper,
-            accessorMapper);
+            accessorMapper,
+            expressionMapper);
 
         NamespaceMapper namespaceMapper = new();
-
-        ExpressionMapper expressionMapper = new(typeReferenceMapper);
 
         LocalVariableMapper localVariableMapper = new(
             typeReferenceMapper,
