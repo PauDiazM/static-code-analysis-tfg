@@ -120,10 +120,15 @@ public class CallableMapper
                     $"Callable body for '{element.Name}' was not mapped to a block.");
         }
 
-        if (element.Children.Any(child => child.Kind == ElementKind.ArrowExpression))
+        if (body is null)
         {
-            throw new NotSupportedException(
-                "Expression-bodied callables are not represented as return statements in the IR.");
+            ParsedElement? arrowExpression = element.Children
+                .FirstOrDefault(child => child.Kind == ElementKind.ArrowExpression);
+            if (arrowExpression is not null)
+            {
+                blueprint.Body =
+                    _statementMapper.MapExpressionBody(arrowExpression);
+            }
         }
     }
 

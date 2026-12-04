@@ -36,6 +36,11 @@ public class StatementMapper
                 => MapVariableDeclaration(element),
             ElementKind.ExpressionStatement => MapExpressionStatement(element),
             ElementKind.Return => MapReturn(element),
+            ElementKind.Throw => MapThrow(element),
+            ElementKind.Break => new SimpleStatementBlueprint(SimpleStatementKind.Break),
+            ElementKind.Continue => new SimpleStatementBlueprint(SimpleStatementKind.Continue),
+            ElementKind.Switch => MapSwitch(element),
+            ElementKind.Try => MapTry(element),
             ElementKind.If => MapConditional(element),
             ElementKind.For or ElementKind.ForEach or ElementKind.While
                 or ElementKind.DoWhile => MapLoop(element),
@@ -47,12 +52,44 @@ public class StatementMapper
         return statement;
     }
 
+    public BlockStatementBlueprint MapExpressionBody(ParsedElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+
+        ParsedElement? expression = element.Children
+            .FirstOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+        if (expression is null)
+        {
+            throw new ArgumentException(
+                "An expression body must contain one expression.",
+                nameof(element));
+        }
+
+        var block = new BlockStatementBlueprint();
+        block.AddStatement(new ReturnStatementBlueprint
+        {
+            Expression = _expressionMapper.Map(expression)
+        });
+        MapperHelper.SetLocation(block, element);
+        return block;
+    }
+
     private BlockStatementBlueprint MapBlock(ParsedElement element)
     {
         var block = new BlockStatementBlueprint();
         foreach (ParsedElement child in element.Children)
         {
-            block.AddStatement(Map(child));
+            if (child.Kind == ElementKind.Unknown)
+            {
+                foreach (ParsedElement descendant in GetSupportedStatements(child))
+                {
+                    block.AddStatement(Map(descendant));
+                }
+            }
+            else
+            {
+                block.AddStatement(Map(child));
+            }
         }
 
         return block;
@@ -120,6 +157,200 @@ public class StatementMapper
                 ? null
                 : _expressionMapper.Map(expression)
         };
+    }
+
+    private ThrowStatementBlueprint MapThrow(ParsedElement element)
+    {
+        ParsedElement? expression = element.Children
+            .SingleOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+        return new ThrowStatementBlueprint
+        {
+            Expression = expression is null
+                ? null
+                : _expressionMapper.Map(expression)
+        };
+    }
+
+    private SwitchStatementBlueprint MapSwitch(ParsedElement element)
+    {
+        ParsedElement expression = element.Children
+            .FirstOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind))
+            ?? throw new ArgumentException(
+                "A switch statement must contain an expression.",
+                nameof(element));
+        var switchStatement = new SwitchStatementBlueprint(
+            _expressionMapper.Map(expression));
+
+        foreach (ParsedElement child in element.Children
+            .Where(child => child.Kind == ElementKind.SwitchSection))
+        {
+            var section = new SwitchSectionBlueprint
+            {
+                IsDefault = child.Text.Contains("default", StringComparison.Ordinal)
+            };
+
+            foreach (ParsedElement labelContainer in child.Children
+                .Where(child => child.Kind == ElementKind.Unknown))
+            {
+                foreach (ParsedElement label in GetExpressionDescendants(labelContainer)
+                    .Where(label => ExpressionMapper.IsExpressionKind(label.Kind)))
+                {
+                    section.AddLabel(_expressionMapper.Map(label));
+                }
+            }
+
+            foreach (ParsedElement statement in child.Children
+                .Where(child => IsSupportedStatementKind(child.Kind)))
+            {
+                section.AddStatement(Map(statement));
+            }
+
+            switchStatement.AddSection(section);
+        }
+
+        return switchStatement;
+    }
+
+    private TryStatementBlueprint MapTry(ParsedElement element)
+    {
+        ParsedElement bodyElement = element.Children
+            .FirstOrDefault(child => child.Kind == ElementKind.Block)
+            ?? throw new ArgumentException(
+                "A try statement must contain a body.",
+                nameof(element));
+        var tryStatement = new TryStatementBlueprint(
+            (BlockStatementBlueprint)Map(bodyElement));
+
+        foreach (ParsedElement catchElement in element.Children
+            .Where(child => child.Kind == ElementKind.Catch))
+        {
+            var catchClause = new CatchClauseBlueprint();
+            ParsedElement? catchBody = catchElement.Children
+                .FirstOrDefault(child => child.Kind == ElementKind.Block);
+            if (catchBody is not null)
+            {
+                catchClause.Body =
+                    (BlockStatementBlueprint)Map(catchBody);
+            }
+
+            ParsedElement? catchType = FindTypeElement(catchElement);
+            if (catchType is not null)
+            {
+                catchClause.ExceptionType =
+                    _typeReferenceMapper.Map(catchType);
+            }
+
+            ParsedElement? catchDeclaration = catchElement.Children
+                .FirstOrDefault(child => child.Kind == ElementKind.Unknown);
+            if (catchDeclaration is not null)
+            {
+                string[] declarationParts = catchDeclaration.Text
+                    .Split([' ', '\t', '\r', '\n'],
+                        StringSplitOptions.RemoveEmptyEntries);
+                if (declarationParts.Length > 1)
+                {
+                    catchClause.VariableName =
+                        declarationParts[^1].TrimEnd(')', ' ', '\t');
+                }
+            }
+
+            tryStatement.AddCatch(catchClause);
+        }
+
+        ParsedElement? finallyElement = element.Children
+            .FirstOrDefault(child => child.Kind == ElementKind.Finally);
+        if (finallyElement is not null)
+        {
+            ParsedElement? finallyBody = finallyElement.Children
+                .FirstOrDefault(child => child.Kind == ElementKind.Block);
+            if (finallyBody is not null)
+            {
+                tryStatement.Finally =
+                    (BlockStatementBlueprint)Map(finallyBody);
+            }
+        }
+
+        return tryStatement;
+    }
+
+    private static bool IsSupportedStatementKind(ElementKind kind) =>
+        kind is ElementKind.Block
+            or ElementKind.LocalDeclaration
+            or ElementKind.VariableDeclaration
+            or ElementKind.ExpressionStatement
+            or ElementKind.Return
+            or ElementKind.Throw
+            or ElementKind.Break
+            or ElementKind.Continue
+            or ElementKind.If
+            or ElementKind.For
+            or ElementKind.ForEach
+            or ElementKind.While
+            or ElementKind.DoWhile
+            or ElementKind.Switch
+            or ElementKind.Try;
+
+    private static IEnumerable<ParsedElement> GetSupportedStatements(
+        ParsedElement element)
+    {
+        if (IsSupportedStatementKind(element.Kind))
+        {
+            yield return element;
+            yield break;
+        }
+
+        foreach (ParsedElement child in element.Children)
+        {
+            foreach (ParsedElement descendant in GetSupportedStatements(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    private static IEnumerable<ParsedElement> GetExpressionDescendants(
+        ParsedElement element)
+    {
+        foreach (ParsedElement child in element.Children)
+        {
+            yield return child;
+            foreach (ParsedElement descendant in GetExpressionDescendants(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    private static ParsedElement? FindTypeElement(ParsedElement element)
+    {
+        foreach (ParsedElement child in element.Children)
+        {
+            if (TypeReferenceMapper.IsTypeElement(child.Kind))
+            {
+                return child;
+            }
+
+            ParsedElement? descendant = FindTypeElement(child);
+            if (descendant is not null)
+            {
+                return descendant;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<ParsedElement> GetDescendants(
+        ParsedElement element)
+    {
+        foreach (ParsedElement child in element.Children)
+        {
+            yield return child;
+            foreach (ParsedElement descendant in GetDescendants(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     private ConditionalStatementBlueprint MapConditional(ParsedElement element)
