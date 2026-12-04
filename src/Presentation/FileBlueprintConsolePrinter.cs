@@ -180,6 +180,15 @@ public class FileBlueprintConsolePrinter
         {
             PrintAccessor(property.Setter, builder, indentation + 1);
         }
+
+        if (property.InitialValue is not null)
+        {
+            AppendLine(builder, indentation + 1, "Initial value");
+            PrintExpression(
+                property.InitialValue,
+                builder,
+                indentation + 2);
+        }
     }
 
     private static void PrintAccessor(
@@ -320,6 +329,69 @@ public class FileBlueprintConsolePrinter
                 }
                 break;
 
+            case ThrowStatementBlueprint throwStatement:
+                AppendLine(builder, indentation, "Throw");
+                if (throwStatement.Expression is not null)
+                {
+                    PrintExpression(
+                        throwStatement.Expression,
+                        builder,
+                        indentation + 1);
+                }
+                break;
+
+            case SimpleStatementBlueprint simple:
+                AppendLine(builder, indentation, simple.Kind.ToString());
+                break;
+
+            case SwitchStatementBlueprint switchStatement:
+                AppendLine(builder, indentation, "Switch");
+                PrintExpression(switchStatement.Expression, builder, indentation + 1);
+                foreach (SwitchSectionBlueprint section in switchStatement.Sections)
+                {
+                    AppendLine(
+                        builder,
+                        indentation + 1,
+                        section.IsDefault ? "Default" : "Case");
+                    foreach (ExpressionBlueprint label in section.Labels)
+                    {
+                        PrintExpression(label, builder, indentation + 2);
+                    }
+                    foreach (StatementBlueprint child in section.Statements)
+                    {
+                        PrintStatement(child, builder, indentation + 2);
+                    }
+                }
+                break;
+
+            case TryStatementBlueprint tryStatement:
+                AppendLine(builder, indentation, "Try");
+                PrintStatement(tryStatement.Body, builder, indentation + 1);
+                foreach (CatchClauseBlueprint catchClause in tryStatement.Catches)
+                {
+                    string label = catchClause.ExceptionType is null
+                        ? "Catch"
+                        : $"Catch: {FormatType(catchClause.ExceptionType)}";
+                    AppendLine(builder, indentation + 1, label);
+                    if (catchClause.VariableName is not null)
+                    {
+                        AppendLine(
+                            builder,
+                            indentation + 2,
+                            FormatLabelValue("Variable", catchClause.VariableName));
+                    }
+                    if (catchClause.Body is not null)
+                    {
+                        PrintStatement(catchClause.Body, builder, indentation + 2);
+                    }
+                }
+                if (tryStatement.Finally is not null)
+                {
+                    AppendLine(builder, indentation + 1, "Finally");
+                    PrintStatement(tryStatement.Finally, builder, indentation + 2);
+                }
+                break;
+
             case ConditionalStatementBlueprint conditional:
                 AppendLine(
                     builder,
@@ -423,6 +495,18 @@ public class FileBlueprintConsolePrinter
             IndexerExpressionBlueprint => "Indexer",
             ArrayInitializerExpressionBlueprint => "Array initializer",
             InterpolatedStringExpressionBlueprint => "Interpolated string",
+            ConditionalExpressionBlueprint => "Conditional expression",
+            CastExpressionBlueprint cast =>
+                FormatLabelValue("Cast", FormatType(cast.TargetType)),
+            TypeCheckExpressionBlueprint typeCheck =>
+                FormatLabelValue("Type check", typeCheck.Pattern),
+            AwaitExpressionBlueprint => "Await",
+            ConditionalAccessExpressionBlueprint => "Conditional access",
+            ArrayCreationExpressionBlueprint creation =>
+                creation.ArrayType is null
+                    ? "Array creation"
+                    : FormatLabelValue("Array creation", FormatType(creation.ArrayType)),
+            ImplicitObjectCreationExpressionBlueprint => "Implicit object creation",
             ObjectCreationExpressionBlueprint creation =>
                 FormatLabelValue("Object creation", FormatType(creation.InstantiatedType)),
             UnaryExpressionBlueprint unary =>
@@ -479,6 +563,61 @@ public class FileBlueprintConsolePrinter
                 {
                     AppendLine(builder, indentation + 1, "Index");
                     PrintExpression(index, builder, indentation + 2);
+                }
+                break;
+
+            case ConditionalExpressionBlueprint conditional:
+                PrintOptionalExpression("Condition", conditional.Condition, builder, indentation);
+                PrintOptionalExpression("When true", conditional.WhenTrue, builder, indentation);
+                PrintOptionalExpression("When false", conditional.WhenFalse, builder, indentation);
+                break;
+
+            case CastExpressionBlueprint cast:
+                AppendLine(
+                    builder,
+                    indentation + 1,
+                    FormatLabelValue("Target type", FormatType(cast.TargetType)));
+                PrintOptionalExpression("Operand", cast.Operand, builder, indentation);
+                break;
+
+            case TypeCheckExpressionBlueprint typeCheck:
+                PrintOptionalExpression("Operand", typeCheck.Operand, builder, indentation);
+                break;
+
+            case AwaitExpressionBlueprint awaitExpression:
+                PrintOptionalExpression("Operand", awaitExpression.Operand, builder, indentation);
+                break;
+
+            case ConditionalAccessExpressionBlueprint conditionalAccess:
+                PrintOptionalExpression("Receiver", conditionalAccess.Receiver, builder, indentation);
+                PrintOptionalExpression("When not null", conditionalAccess.WhenNotNull, builder, indentation);
+                break;
+
+            case ArrayCreationExpressionBlueprint arrayCreation:
+                if (arrayCreation.ArrayType is not null)
+                {
+                    PrintTypeReference(
+                        arrayCreation.ArrayType,
+                        builder,
+                        indentation + 1);
+                }
+                foreach (ExpressionBlueprint size in arrayCreation.SizeExpressions)
+                {
+                    AppendLine(builder, indentation + 1, "Size");
+                    PrintExpression(size, builder, indentation + 2);
+                }
+                foreach (ExpressionBlueprint element in arrayCreation.Elements)
+                {
+                    AppendLine(builder, indentation + 1, "Element");
+                    PrintExpression(element, builder, indentation + 2);
+                }
+                break;
+
+            case ImplicitObjectCreationExpressionBlueprint implicitCreation:
+                foreach (ExpressionBlueprint argument in implicitCreation.Arguments)
+                {
+                    AppendLine(builder, indentation + 1, "Argument");
+                    PrintExpression(argument, builder, indentation + 2);
                 }
                 break;
 
