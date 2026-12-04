@@ -36,8 +36,16 @@ public class ExpressionMapper
                 or ElementKind.PostfixUnaryExpression
                 or ElementKind.UnaryExpression => MapUnary(element),
             ElementKind.ObjectCreation => MapObjectCreation(element),
+            ElementKind.ImplicitObjectCreation => MapImplicitObjectCreation(element),
             ElementKind.ElementAccess => MapIndexer(element),
             ElementKind.Initializer => MapArrayInitializer(element),
+            ElementKind.ArrayCreation or ElementKind.ImplicitArrayCreation
+                => MapArrayCreation(element),
+            ElementKind.ConditionalExpression => MapConditionalExpression(element),
+            ElementKind.Cast => MapCast(element),
+            ElementKind.IsExpression => MapTypeCheck(element),
+            ElementKind.Await => MapAwait(element),
+            ElementKind.ConditionalAccess => MapConditionalAccess(element),
             ElementKind.InterpolatedString => MapInterpolatedString(element),
             ElementKind.ParenthesizedExpression
                 or ElementKind.Argument
@@ -272,6 +280,125 @@ public class ExpressionMapper
         }
 
         return indexer;
+    }
+
+    private ConditionalExpressionBlueprint MapConditionalExpression(
+        ParsedElement element)
+    {
+        ParsedElement[] expressions = element.Children
+            .Where(child => IsExpressionKind(child.Kind))
+            .ToArray();
+        if (expressions.Length != 3)
+        {
+            throw new ArgumentException(
+                "A conditional expression must contain a condition and two branches.",
+                nameof(element));
+        }
+
+        return new ConditionalExpressionBlueprint(
+            Map(expressions[0]),
+            Map(expressions[1]),
+            Map(expressions[2]));
+    }
+
+    private CastExpressionBlueprint MapCast(ParsedElement element)
+    {
+        ParsedElement? type = element.Children.FirstOrDefault(
+            child => TypeReferenceMapper.IsTypeElement(child.Kind));
+        ParsedElement? operand = element.Children.FirstOrDefault(
+            child => IsExpressionKind(child.Kind));
+        if (type is null || operand is null)
+        {
+            throw new ArgumentException(
+                "A cast expression must contain a target type and an operand.",
+                nameof(element));
+        }
+
+        return new CastExpressionBlueprint(
+            _typeReferenceMapper.Map(type),
+            Map(operand));
+    }
+
+    private TypeCheckExpressionBlueprint MapTypeCheck(ParsedElement element)
+    {
+        ParsedElement operand = element.Children
+            .FirstOrDefault(child => IsExpressionKind(child.Kind))
+            ?? throw new ArgumentException(
+                "A type check must contain an operand.",
+                nameof(element));
+        string pattern = element is IsExpressionElement isExpression
+            ? isExpression.Pattern
+            : element.Text;
+
+        return new TypeCheckExpressionBlueprint(Map(operand), pattern);
+    }
+
+    private AwaitExpressionBlueprint MapAwait(ParsedElement element)
+    {
+        ParsedElement operand = element.Children
+            .SingleOrDefault(child => IsExpressionKind(child.Kind))
+            ?? throw new ArgumentException(
+                "An await expression must contain exactly one operand.",
+                nameof(element));
+        return new AwaitExpressionBlueprint(Map(operand));
+    }
+
+    private ConditionalAccessExpressionBlueprint MapConditionalAccess(
+        ParsedElement element)
+    {
+        ParsedElement[] expressions = element.Children
+            .Where(child => IsExpressionKind(child.Kind))
+            .ToArray();
+        if (expressions.Length != 2)
+        {
+            throw new ArgumentException(
+                "A conditional access must contain a receiver and an access.",
+                nameof(element));
+        }
+
+        return new ConditionalAccessExpressionBlueprint(
+            Map(expressions[0]),
+            Map(expressions[1]));
+    }
+
+    private ImplicitObjectCreationExpressionBlueprint MapImplicitObjectCreation(
+        ParsedElement element)
+    {
+        var creation = new ImplicitObjectCreationExpressionBlueprint();
+        ParsedElement? arguments = element.Children.FirstOrDefault(
+            child => child.Kind == ElementKind.ArgumentList);
+        if (arguments is not null)
+        {
+            foreach (ParsedElement argument in arguments.Children)
+            {
+                creation.AddArgument(Map(argument));
+            }
+        }
+
+        return creation;
+    }
+
+    private ArrayCreationExpressionBlueprint MapArrayCreation(
+        ParsedElement element)
+    {
+        ParsedElement? type = element.Children.FirstOrDefault(
+            child => TypeReferenceMapper.IsTypeElement(child.Kind));
+        ParsedElement? initializer = element.Children.FirstOrDefault(
+            child => child.Kind == ElementKind.Initializer);
+
+        var creation = new ArrayCreationExpressionBlueprint(
+            type is null ? null : _typeReferenceMapper.Map(type));
+
+        if (initializer is not null)
+        {
+            foreach (ParsedElement item in initializer.Children
+                .Where(child => IsExpressionKind(child.Kind)))
+            {
+                creation.AddElement(Map(item));
+            }
+        }
+
+        return creation;
     }
 
     private ArrayInitializerExpressionBlueprint MapArrayInitializer(
