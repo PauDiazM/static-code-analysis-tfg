@@ -1,6 +1,6 @@
 namespace Source;
 
-public sealed record SourceLocation
+public record SourceLocation
 {
     public SourceLocation(
         SourceSpan span,
