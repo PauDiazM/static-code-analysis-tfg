@@ -34,6 +34,18 @@ public class FileBlueprint : Blueprint
     public void AddDeclaration(Blueprint declaration) =>
     AddUnique(_declarations, declaration, nameof(declaration));
 
+    public void RemoveDeclaration(Blueprint declaration)
+    {
+        ArgumentNullException.ThrowIfNull(declaration, nameof(declaration));
+
+        if (!_declarations.Remove(declaration))
+        {
+            throw new ArgumentException(
+                "The specified declaration does not exist in the file.",
+                nameof(declaration));
+        }
+    }
+
     private static void AddUnique<T>(List<T> items, T item, string parameterName)
         where T : Blueprint
     {

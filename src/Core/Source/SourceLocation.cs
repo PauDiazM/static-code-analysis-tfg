@@ -2,6 +2,15 @@ namespace Source;
 
 public record SourceLocation
 {
+    public SourceLocation()
+    {
+        Span = new SourceSpan(0, 0);
+        StartLine = 0;
+        StartColumn = 0;
+        EndLine = 0;
+        EndColumn = 0;
+    }
+    
     public SourceLocation(
         SourceSpan span,
         int startLine,

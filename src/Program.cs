@@ -3,6 +3,7 @@ using Parsers;
 using Presentation;
 using Translation;
 using IR.Blueprints.Organization;
+using IR.ReferenceResolution;
 
 string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));
@@ -45,6 +46,9 @@ new ParseResultConsolePrinter().Print(result);
 
 ParsedResultTranslator translator = new();
 FileBlueprint file = translator.Translate(result);
+
+ReferenceResolver resolver = new();
+resolver.Resolve(new List<FileBlueprint> { file });
 
 Console.WriteLine("\n=== IR ===");
 new FileBlueprintConsolePrinter().Print(file);

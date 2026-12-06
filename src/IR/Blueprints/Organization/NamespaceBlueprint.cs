@@ -1,9 +1,12 @@
-using IR.Blueprints;
+using IR.Blueprints.Location;
+
 namespace IR.Blueprints.Organization;
 
 public class NamespaceBlueprint : NamedBlueprint
 {
     private readonly List<Blueprint> _declarations = [];
+    
+    private readonly List<SourceBlueprintLocation> _sourceLocations = [];
 
     public NamespaceBlueprint(string name)
         : base(name)
@@ -11,6 +14,9 @@ public class NamespaceBlueprint : NamedBlueprint
     }
 
     public IReadOnlyList<Blueprint> Declarations => _declarations.AsReadOnly();
+
+    public IReadOnlyList<SourceBlueprintLocation> SourceLocations
+    => _sourceLocations;
 
     public void AddDeclaration(Blueprint declaration)
     {
@@ -22,5 +28,12 @@ public class NamespaceBlueprint : NamedBlueprint
         }
 
         _declarations.Add(declaration);
+    }
+
+    public void AddSourceLocation(SourceBlueprintLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+
+        _sourceLocations.Add(location);
     }
 }
