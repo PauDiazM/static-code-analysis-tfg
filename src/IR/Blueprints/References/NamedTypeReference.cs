@@ -1,6 +1,6 @@
-using IR.Types;
+using IR.Blueprints.Types;
 
-namespace IR.References;
+namespace IR.Blueprints.References;
 
 public class NamedTypeReference : TypeReference
 {

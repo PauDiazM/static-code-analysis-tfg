@@ -1,8 +1,9 @@
-using IR.Variables;
-using IR.Members;
-using IR.Callables;
+using IR.Blueprints;
+using IR.Blueprints.Variables;
+using IR.Blueprints.Members;
+using IR.Blueprints.Callables;
 
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public class MemberAccessExpressionBlueprint : ExpressionBlueprint
 {

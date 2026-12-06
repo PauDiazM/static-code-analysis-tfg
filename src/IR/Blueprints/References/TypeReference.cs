@@ -1,4 +1,4 @@
-namespace IR.References;
+namespace IR.Blueprints.References;
 
 public abstract class TypeReference
 {

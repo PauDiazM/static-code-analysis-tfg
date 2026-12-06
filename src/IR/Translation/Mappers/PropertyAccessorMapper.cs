@@ -1,4 +1,4 @@
-using IR.Members;
+using IR.Blueprints.Members;
 using Parsers;
 using Translation.Helpers;
 namespace Translation.Mappers;

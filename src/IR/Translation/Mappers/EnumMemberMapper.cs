@@ -1,6 +1,6 @@
-using IR.References;
-using IR.Types;
-using IR.Variables;
+using IR.Blueprints.References;
+using IR.Blueprints.Types;
+using IR.Blueprints.Variables;
 using Parsers;
 using Translation.Helpers;
 

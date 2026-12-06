@@ -1,7 +1,7 @@
-using IR.Callables;
-using IR.References;
+using IR.Blueprints.Callables;
+using IR.Blueprints.References;
 
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public class ObjectCreationExpressionBlueprint : ExpressionBlueprint
 {

@@ -1,7 +1,7 @@
 using IR;
-using IR.Callables;
-using IR.References;
-using IR.Types;
+using IR.Blueprints.Callables;
+using IR.Blueprints.References;
+using IR.Blueprints.Types;
 using Parsers;
 using Translation.Helpers;
 
@@ -115,7 +115,7 @@ public class CallableMapper
         if (body is not null)
         {
             blueprint.Body = _statementMapper.Map(body)
-                as IR.Statements.BlockStatementBlueprint
+                as IR.Blueprints.Statements.BlockStatementBlueprint
                 ?? throw new InvalidOperationException(
                     $"Callable body for '{element.Name}' was not mapped to a block.");
         }

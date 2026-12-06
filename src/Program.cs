@@ -2,7 +2,7 @@
 using Parsers;
 using Presentation;
 using Translation;
-using IR.Organization;
+using IR.Blueprints.Organization;
 
 string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));

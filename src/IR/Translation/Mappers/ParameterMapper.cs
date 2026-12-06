@@ -1,4 +1,4 @@
-using IR.Variables;
+using IR.Blueprints.Variables;
 using Parsers;
 using Translation.Helpers;
 

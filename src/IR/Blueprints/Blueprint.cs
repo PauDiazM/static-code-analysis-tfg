@@ -1,6 +1,6 @@
 using Source;
 
-namespace IR;
+namespace IR.Blueprints;
 
 public abstract class Blueprint
 {

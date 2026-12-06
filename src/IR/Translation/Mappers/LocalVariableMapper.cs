@@ -1,5 +1,5 @@
-using IR.Expressions;
-using IR.Variables;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.Variables;
 using Parsers;
 using Translation.Helpers;
 

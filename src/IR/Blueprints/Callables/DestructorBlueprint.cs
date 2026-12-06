@@ -1,5 +1,6 @@
-using IR.References;
-namespace IR.Callables;
+using IR.Blueprints;
+using IR.Blueprints.References;
+namespace IR.Blueprints.Callables;
 
 public class DestructorBlueprint : CallableBlueprint, IMember
 {

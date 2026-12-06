@@ -1,6 +1,7 @@
-using IR.References;
+using IR.Blueprints;
+using IR.Blueprints.References;
 
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public abstract class ExpressionBlueprint : Blueprint
 {

@@ -1,6 +1,6 @@
-using IR.References;
+using IR.Blueprints.References;
 
-namespace IR.Callables;
+namespace IR.Blueprints.Callables;
 
 public class FunctionBlueprint : CallableBlueprint
 {

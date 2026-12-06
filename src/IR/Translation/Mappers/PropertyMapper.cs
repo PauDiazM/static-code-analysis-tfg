@@ -1,5 +1,5 @@
-using IR.Members;
-using IR.Types;
+using IR.Blueprints.Members;
+using IR.Blueprints.Types;
 using Parsers;
 using Translation.Helpers;
 

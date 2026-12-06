@@ -1,6 +1,7 @@
-using IR.References;
+using IR.Blueprints;
+using IR.Blueprints.References;
 
-namespace IR.Variables;
+namespace IR.Blueprints.Variables;
 
 public class FieldBlueprint : VariableBlueprint, IMember
 {

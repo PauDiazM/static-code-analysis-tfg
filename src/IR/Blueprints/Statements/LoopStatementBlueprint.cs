@@ -1,8 +1,8 @@
-using IR.Expressions;
-using IR.Types;
-using IR.Variables;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.Types;
+using IR.Blueprints.Variables;
 
-namespace IR.Statements;
+namespace IR.Blueprints.Statements;
 
 public class LoopStatementBlueprint : StatementBlueprint
 {

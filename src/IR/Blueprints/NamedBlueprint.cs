@@ -1,4 +1,4 @@
-namespace IR;
+namespace IR.Blueprints;
 
 public abstract class NamedBlueprint : Blueprint
 {

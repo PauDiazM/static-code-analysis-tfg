@@ -1,9 +1,10 @@
-using IR.Callables;
-using IR.Members;
-using IR.References;
-using IR.Variables;
+using IR.Blueprints;
+using IR.Blueprints.Callables;
+using IR.Blueprints.Members;
+using IR.Blueprints.References;
+using IR.Blueprints.Variables;
 
-namespace IR.Types;
+namespace IR.Blueprints.Types;
 
 public class CompoundTypeBlueprint : TypeBlueprint
 {

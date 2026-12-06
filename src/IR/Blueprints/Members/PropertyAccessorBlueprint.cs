@@ -1,6 +1,7 @@
-using IR.Statements;
+using IR.Blueprints;
+using IR.Blueprints.Statements;
 
-namespace IR.Members;
+namespace IR.Blueprints.Members;
 
 public class PropertyAccessorBlueprint : Blueprint
 {

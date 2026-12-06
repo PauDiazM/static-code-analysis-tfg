@@ -1,6 +1,6 @@
-using IR.References;
+using IR.Blueprints.References;
 
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public class CastExpressionBlueprint : ExpressionBlueprint
 {

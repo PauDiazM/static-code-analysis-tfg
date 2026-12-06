@@ -1,6 +1,6 @@
-using IR.Expressions;
+using IR.Blueprints.Expressions;
 
-namespace IR.Statements;
+namespace IR.Blueprints.Statements;
 
 public class ConditionalStatementBlueprint : StatementBlueprint
 {

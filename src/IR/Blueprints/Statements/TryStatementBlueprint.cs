@@ -1,6 +1,6 @@
-using IR.References;
+using IR.Blueprints.References;
 
-namespace IR.Statements;
+namespace IR.Blueprints.Statements;
 
 public class CatchClauseBlueprint
 {

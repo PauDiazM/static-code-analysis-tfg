@@ -1,6 +1,7 @@
+using IR.Blueprints;
 using Factories.Languages;
 
-namespace IR.Organization;
+namespace IR.Blueprints.Organization;
 
 public class FileBlueprint : Blueprint
 {

@@ -1,13 +1,14 @@
+using IR.Blueprints;
 using System.Text;
 using IR;
-using IR.Callables;
-using IR.Expressions;
-using IR.Members;
-using IR.Organization;
-using IR.References;
-using IR.Statements;
-using IR.Types;
-using IR.Variables;
+using IR.Blueprints.Callables;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.Members;
+using IR.Blueprints.Organization;
+using IR.Blueprints.References;
+using IR.Blueprints.Statements;
+using IR.Blueprints.Types;
+using IR.Blueprints.Variables;
 
 namespace Presentation;
 

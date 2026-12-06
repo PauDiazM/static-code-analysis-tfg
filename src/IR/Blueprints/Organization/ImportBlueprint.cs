@@ -1,4 +1,5 @@
-namespace IR.Organization;
+using IR.Blueprints;
+namespace IR.Blueprints.Organization;
 
 public class ImportBlueprint : Blueprint
 {

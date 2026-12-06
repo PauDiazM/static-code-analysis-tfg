@@ -1,6 +1,6 @@
-using IR.References;
+using IR.Blueprints.References;
 
-namespace IR.Types;
+namespace IR.Blueprints.Types;
 
 public class ArrayTypeBlueprint : TypeBlueprint
 {

@@ -1,4 +1,5 @@
-namespace IR.Expressions;
+using IR.Blueprints;
+namespace IR.Blueprints.Expressions;
 
 public class IdentifierExpressionBlueprint : ExpressionBlueprint
 {

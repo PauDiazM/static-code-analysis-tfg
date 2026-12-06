@@ -1,6 +1,6 @@
-using IR.Callables;
+using IR.Blueprints.Callables;
 
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public class InvocationExpressionBlueprint : ExpressionBlueprint
 {

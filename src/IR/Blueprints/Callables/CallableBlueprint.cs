@@ -1,8 +1,9 @@
-using IR.Statements;
-using IR.References;
-using IR.Variables;
+using IR.Blueprints;
+using IR.Blueprints.Statements;
+using IR.Blueprints.References;
+using IR.Blueprints.Variables;
 
-namespace IR.Callables;
+namespace IR.Blueprints.Callables;
 
 public abstract class CallableBlueprint : NamedBlueprint
 {

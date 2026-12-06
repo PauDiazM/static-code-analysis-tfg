@@ -1,5 +1,5 @@
-using IR.References;
-using IR.Types;
+using IR.Blueprints.References;
+using IR.Blueprints.Types;
 using Parsers;
 using Translation.Helpers;
 namespace Translation.Mappers;

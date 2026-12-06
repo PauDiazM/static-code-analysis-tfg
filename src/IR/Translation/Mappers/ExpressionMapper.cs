@@ -1,6 +1,6 @@
 using IR;
-using IR.Expressions;
-using IR.References;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.References;
 using Parsers;
 using Translation.Helpers;
 

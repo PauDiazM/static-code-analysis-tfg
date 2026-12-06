@@ -1,5 +1,6 @@
+using IR.Blueprints;
 using IR;
-using IR.Organization;
+using IR.Blueprints.Organization;
 using Parsers;
 
 namespace Translation.Mappers;

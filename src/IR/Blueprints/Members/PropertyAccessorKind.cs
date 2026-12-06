@@ -1,4 +1,4 @@
-namespace IR.Members;
+namespace IR.Blueprints.Members;
 
 public enum PropertyAccessorKind
 {

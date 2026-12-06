@@ -1,4 +1,4 @@
-namespace IR.Statements;
+namespace IR.Blueprints.Statements;
 
 public enum SimpleStatementKind
 {

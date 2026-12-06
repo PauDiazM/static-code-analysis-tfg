@@ -1,7 +1,8 @@
-    using IR.Expressions;
-    using IR.References;
+using IR.Blueprints;
+    using IR.Blueprints.Expressions;
+    using IR.Blueprints.References;
 
-    namespace IR.Members;
+    namespace IR.Blueprints.Members;
 
     public class PropertyBlueprint : NamedBlueprint, IMember
     {

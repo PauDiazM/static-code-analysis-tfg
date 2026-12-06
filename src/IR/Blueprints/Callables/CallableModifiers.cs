@@ -1,4 +1,4 @@
-namespace IR.Callables;
+namespace IR.Blueprints.Callables;
 
 [Flags]
 public enum CallableModifiers

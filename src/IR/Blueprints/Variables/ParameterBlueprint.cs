@@ -1,6 +1,6 @@
-using IR.References;
+using IR.Blueprints.References;
 
-namespace IR.Variables;
+namespace IR.Blueprints.Variables;
 
 public class ParameterBlueprint : VariableBlueprint
 {

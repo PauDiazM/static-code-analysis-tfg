@@ -1,6 +1,6 @@
-using IR.Variables;
+using IR.Blueprints.Variables;
 
-namespace IR.Statements;
+namespace IR.Blueprints.Statements;
 
 public class VariableDeclarationStatementBlueprint : StatementBlueprint
 {

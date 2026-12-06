@@ -1,4 +1,4 @@
-namespace IR.Types;
+namespace IR.Blueprints.Types;
 
 [Flags]
 public enum CompoundTypeCharacteristics

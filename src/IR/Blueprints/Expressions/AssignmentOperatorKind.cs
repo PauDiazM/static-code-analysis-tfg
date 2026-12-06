@@ -1,4 +1,4 @@
-namespace IR.Expressions;
+namespace IR.Blueprints.Expressions;
 
 public enum AssignmentOperatorKind
 {
