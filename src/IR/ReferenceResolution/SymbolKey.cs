@@ -1,11 +1,10 @@
 using Factories.Languages;
-using IR.Blueprints.Organization;
 
 namespace IR.ReferenceResolution;
 
 public record SymbolKey
 {
-    public SymbolKey(string name, Language language, NamespaceBlueprint? @namespace = null)
+    public SymbolKey(string name, Language language, string? @namespace = null)
     {
         Name = name;
         Language = language;
@@ -14,5 +13,5 @@ public record SymbolKey
 
     public string Name { get; init; } = String.Empty;
     public Language Language { get; init; }
-    public NamespaceBlueprint? Namespace { get; init; }
+    public string? Namespace { get; init; }
 }
