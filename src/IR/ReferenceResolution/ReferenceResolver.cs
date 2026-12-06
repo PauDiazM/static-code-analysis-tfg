@@ -1,5 +1,8 @@
+using Factories.Languages;
+using IR.Blueprints;
 using IR.Blueprints.Organization;
-    
+using IR.Blueprints.Types;
+
 namespace IR.ReferenceResolution;
 
 public class ReferenceResolver
@@ -24,7 +27,36 @@ public class ReferenceResolver
 
     private void IndexFile(FileBlueprint file)
     {
-        // TODO: Extract declarations and add their symbols.
+        foreach (var declaration in file.Declarations)
+        {
+            IndexDeclaration(file.LanguageId, declaration);
+        }
+    }
+
+    private void IndexDeclaration(
+        Language language,
+        Blueprint declaration,
+        NamespaceBlueprint? @namespace = null)
+    {
+        switch (declaration)
+        {
+            case NamespaceBlueprint namespaceBlueprint:
+                IndexNamespace(language, namespaceBlueprint);
+                break;
+
+            case NamedBlueprint namedBlueprint:
+                var key = new SymbolKey(namedBlueprint.Name, language, @namespace?.Name);
+                _symbolTable.TryAdd(key, declaration);
+                break;
+        }
+    }
+
+    private void IndexNamespace(Language language, NamespaceBlueprint namespaceBlueprint)
+    {
+        foreach (var declaration in namespaceBlueprint.Declarations)
+        {
+            IndexDeclaration(language, declaration, namespaceBlueprint);
+        }
     }
 
     private void ResolveFile(FileBlueprint file)
