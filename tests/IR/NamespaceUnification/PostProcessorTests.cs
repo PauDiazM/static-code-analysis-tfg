@@ -124,6 +124,33 @@ public class PostProcessorTests
     }
 
     [Fact]
+    public void Process_TracksSourceLocationsWhenNoNamespaceFusionIsNeeded()
+    {
+        FileBlueprint file = new("single.cs", Language.CSharp);
+        NamespaceBlueprint root = new("Company");
+        NamespaceBlueprint nested = new("Products");
+        CompoundTypeBlueprint rootType = CreateType("RootType", 10);
+        CompoundTypeBlueprint nestedType = CreateType("NestedType", 20);
+        SourceBlueprintLocation existingSourceLocation =
+            new(file, new SourceSpan(30, 5), 3, 1, 3, 6);
+        root.AddSourceLocation(existingSourceLocation);
+        root.AddDeclaration(rootType);
+        nested.AddDeclaration(nestedType);
+        root.AddDeclaration(nested);
+        file.AddDeclaration(root);
+
+        PostProcessor processor = new();
+        processor.Process([file]);
+        processor.Process([file]);
+
+        Assert.Same(root, Assert.Single(file.Namespaces));
+        Assert.Same(nested, Assert.Single(root.Declarations.OfType<NamespaceBlueprint>()));
+        Assert.Contains(existingSourceLocation, root.SourceLocations);
+        AssertSourceLocation(root, file, rootType.Location);
+        AssertSourceLocation(nested, file, nestedType.Location);
+    }
+
+    [Fact]
     public void Process_UnifiesRepeatedNestedNamespacesUnderSingleRoot()
     {
         FileBlueprint file = new("nested.cs", Language.CSharp);

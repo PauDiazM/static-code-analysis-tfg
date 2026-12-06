@@ -1,4 +1,5 @@
 
+using IR.Blueprints;
 using IR.Blueprints.Organization;
 using IR.Blueprints.Location;
 
@@ -31,6 +32,13 @@ public class PostProcessor
         {
             List<NamespaceBlueprint> declarations = group.ToList();
 
+            if (declarations.Count == 1 &&
+                !ContainsRepeatedChildNamespace(declarations[0]))
+            {
+                AddDeclarationSourceLocations(declarations[0], fileMap);
+                continue;
+            }
+
             NamespaceBlueprint unifiedNamespace =
                 UnifyNamespaceGroup(declarations, fileMap);
 
@@ -52,6 +60,28 @@ public class PostProcessor
         }
     }
 
+    private void AddDeclarationSourceLocations(
+        NamespaceBlueprint namespaceBlueprint,
+        Dictionary<NamespaceBlueprint, FileBlueprint> fileMap)
+    {
+        foreach (var declaration in namespaceBlueprint.Declarations)
+        {
+            if (declaration is NamespaceBlueprint childNamespace)
+            {
+                AddDeclarationSourceLocations(childNamespace, fileMap);
+                continue;
+            }
+
+            SourceBlueprintLocation sourceLocation =
+                CreateSourceLocation(fileMap[namespaceBlueprint], declaration);
+
+            if (!namespaceBlueprint.SourceLocations.Contains(sourceLocation))
+            {
+                namespaceBlueprint.AddSourceLocation(sourceLocation);
+            }
+        }
+    }
+
     private void MapNamespaceTree(
         NamespaceBlueprint namespaceBlueprint,
         FileBlueprint file,
@@ -66,17 +96,40 @@ public class PostProcessor
         }
     }
 
+    private bool ContainsRepeatedChildNamespace(NamespaceBlueprint namespaceBlueprint)
+    {
+        var childNamespaces = namespaceBlueprint.Declarations
+            .OfType<NamespaceBlueprint>()
+            .ToList();
+
+        return childNamespaces
+            .GroupBy(child => child.Name)
+            .Any(group =>
+                group.Count() > 1 ||
+                group.Any(ContainsRepeatedChildNamespace));
+    }
+
     private NamespaceBlueprint UnifyNamespaceGroup(
         List<NamespaceBlueprint> declarations,
         Dictionary<NamespaceBlueprint, FileBlueprint> fileMap)
     {
         NamespaceBlueprint unifiedNamespace =
-            new(declarations[0].Name);
+            new(declarations[0].Name)
+            {
+                Location = declarations[0].Location
+            };
 
         List<NamespaceBlueprint> childNamespaces = new();
 
         foreach (var ns in declarations)
         {
+            foreach (SourceBlueprintLocation sourceLocation in ns.SourceLocations)
+            {
+                unifiedNamespace.AddSourceLocation(sourceLocation);
+            }
+
+            unifiedNamespace.AddSourceLocation(
+                CreateSourceLocation(fileMap[ns], ns));
 
             foreach (var declaration in ns.Declarations)
             {
@@ -87,13 +140,8 @@ public class PostProcessor
                 else
                 {
                     unifiedNamespace.AddDeclaration(declaration);
-                    unifiedNamespace.AddSourceLocation(new SourceBlueprintLocation(
-                        fileMap[ns],
-                        declaration.Location.Span,
-                        declaration.Location.StartLine,
-                        declaration.Location.StartColumn,
-                        declaration.Location.EndLine,
-                        declaration.Location.EndColumn));
+                    unifiedNamespace.AddSourceLocation(
+                        CreateSourceLocation(fileMap[ns], declaration));
                 }
             }
         }
@@ -108,5 +156,18 @@ public class PostProcessor
         }
 
         return unifiedNamespace;
+    }
+
+    private static SourceBlueprintLocation CreateSourceLocation(
+        FileBlueprint file,
+        Blueprint blueprint)
+    {
+        return new SourceBlueprintLocation(
+            file,
+            blueprint.Location.Span,
+            blueprint.Location.StartLine,
+            blueprint.Location.StartColumn,
+            blueprint.Location.EndLine,
+            blueprint.Location.EndColumn);
     }
 }
