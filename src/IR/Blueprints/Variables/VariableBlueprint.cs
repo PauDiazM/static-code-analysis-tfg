@@ -6,8 +6,6 @@ namespace IR.Blueprints.Variables;
 
 public abstract class VariableBlueprint : NamedBlueprint
 {
-    private readonly List<string> _modifiers = [];
-
     protected VariableBlueprint(string name, TypeReference type)
         : base(name)
     {
@@ -20,7 +18,7 @@ public abstract class VariableBlueprint : NamedBlueprint
 
     public bool? IsMutable { get; set; }
 
-    public IReadOnlyList<string> Modifiers => _modifiers;
+    public VariableModifiers Modifiers { get; set; }
 
     public override IEnumerable<Blueprint> GetChildren()
     {
@@ -33,6 +31,19 @@ public abstract class VariableBlueprint : NamedBlueprint
     public void AddModifier(string modifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modifier);
-        _modifiers.Add(modifier);
+        Modifiers |= modifier switch
+        {
+            "static" => VariableModifiers.Static,
+            "const" => VariableModifiers.Const,
+            "readonly" => VariableModifiers.ReadOnly,
+            "volatile" => VariableModifiers.Volatile,
+            "private" => VariableModifiers.Private,
+            "protected" => VariableModifiers.Protected,
+            "internal" => VariableModifiers.Internal,
+            "public" => VariableModifiers.Public,
+            "required" => VariableModifiers.Required,
+            "new" => VariableModifiers.New,
+            _ => VariableModifiers.None
+        };
     }
 }

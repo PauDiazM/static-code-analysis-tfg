@@ -261,10 +261,13 @@ public class FileBlueprintConsolePrinter
         StringBuilder builder,
         int indentation)
     {
+        string modifiers = variable.Modifiers == VariableModifiers.None
+            ? string.Empty
+            : $"{variable.Modifiers} ";
         AppendLine(
             builder,
             indentation,
-            $"{FormatLabelValue(kind, $"{FormatModifiers(variable.Modifiers)}{FormatType(variable.Type)} {variable.Name}")}" +
+            $"{FormatLabelValue(kind, $"{modifiers}{FormatType(variable.Type)} {variable.Name}")}" +
             (variable is FieldBlueprint ? GetLocationInfo(variable) : string.Empty));
         PrintTypeReference(variable.Type, builder, indentation + 1);
 
