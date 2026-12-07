@@ -9,6 +9,7 @@ using IR.Blueprints.References;
 using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
+using Source;
 
 namespace Presentation;
 
@@ -33,7 +34,7 @@ public class FileBlueprintConsolePrinter
 
         foreach (Blueprint declaration in file.Declarations)
         {
-            PrintDeclaration(declaration, builder, 1);
+            PrintDeclaration(declaration, file, builder, 1);
         }
 
         Console.Write(builder.ToString());
@@ -64,6 +65,7 @@ public class FileBlueprintConsolePrinter
 
     private static void PrintDeclaration(
         Blueprint declaration,
+        FileBlueprint file,
         StringBuilder builder,
         int indentation)
     {
@@ -74,10 +76,10 @@ public class FileBlueprintConsolePrinter
                     builder,
                     indentation,
                     $"{FormatLabelValue("Namespace", namespaceBlueprint.Name)}" +
-                    GetLocationInfo(namespaceBlueprint));
+                    GetLocationInfo(namespaceBlueprint.GetLocation(file)));
                 foreach (Blueprint child in namespaceBlueprint.Declarations)
                 {
-                    PrintDeclaration(child, builder, indentation + 1);
+                    PrintDeclaration(child, file, builder, indentation + 1);
                 }
                 break;
 
@@ -803,12 +805,16 @@ public class FileBlueprintConsolePrinter
 
     private static string GetLocationInfo(Blueprint blueprint)
     {
-        if (blueprint.Location is null)
+        return GetLocationInfo(blueprint.Location);
+    }
+
+    private static string GetLocationInfo(SourceLocation? location)
+    {
+        if (location is null)
         {
             return string.Empty;
         }
 
-        var location = blueprint.Location;
         return
             $" | Lines: [{location.StartLine}...{location.EndLine}) " +
             $"Columns: [{location.StartColumn}...{location.EndColumn})";

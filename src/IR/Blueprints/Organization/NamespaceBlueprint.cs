@@ -1,4 +1,5 @@
 using IR.Blueprints.Location;
+using Source;
 
 namespace IR.Blueprints.Organization;
 
@@ -18,6 +19,43 @@ public class NamespaceBlueprint : NamedBlueprint
     public IReadOnlyList<SourceBlueprintLocation> SourceLocations
     => _sourceLocations;
 
+    public SourceLocation? GetLocation(FileBlueprint file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        SourceBlueprintLocation? firstLocation = null;
+        SourceBlueprintLocation? lastLocation = null;
+
+        foreach (SourceBlueprintLocation sourceLocation in GetSourceLocations(file))
+        {
+            if (firstLocation is null ||
+                sourceLocation.Span.StartOffset < firstLocation.Span.StartOffset)
+            {
+                firstLocation = sourceLocation;
+            }
+
+            if (lastLocation is null ||
+                sourceLocation.Span.EndOffset > lastLocation.Span.EndOffset)
+            {
+                lastLocation = sourceLocation;
+            }
+        }
+
+        if (firstLocation is null || lastLocation is null)
+        {
+            return null;
+        }
+
+        return new SourceLocation(
+            new SourceSpan(
+                firstLocation.Span.StartOffset,
+                lastLocation.Span.EndOffset - firstLocation.Span.StartOffset),
+            firstLocation.StartLine,
+            firstLocation.StartColumn,
+            lastLocation.EndLine,
+            lastLocation.EndColumn);
+    }
+
     public void AddDeclaration(Blueprint declaration)
     {
         ArgumentNullException.ThrowIfNull(declaration);
@@ -35,5 +73,24 @@ public class NamespaceBlueprint : NamedBlueprint
         ArgumentNullException.ThrowIfNull(location);
 
         _sourceLocations.Add(location);
+    }
+
+    private IEnumerable<SourceBlueprintLocation> GetSourceLocations(FileBlueprint file)
+    {
+        foreach (SourceBlueprintLocation sourceLocation in _sourceLocations)
+        {
+            if (ReferenceEquals(sourceLocation.File, file))
+            {
+                yield return sourceLocation;
+            }
+        }
+
+        foreach (NamespaceBlueprint childNamespace in _declarations.OfType<NamespaceBlueprint>())
+        {
+            foreach (SourceBlueprintLocation sourceLocation in childNamespace.GetSourceLocations(file))
+            {
+                yield return sourceLocation;
+            }
+        }
     }
 }
