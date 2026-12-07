@@ -1,5 +1,6 @@
 using Factories.Languages;
 using IR.Blueprints;
+using IR.Blueprints.Callables;
 using IR.Blueprints.Organization;
 using IR.Blueprints.Types;
 
@@ -38,6 +39,10 @@ public class ReferenceResolver
         Blueprint declaration,
         NamespaceBlueprint? @namespace = null)
     {
+        if(!DetermineAccessibility(declaration))
+        {
+            return;
+        }
         switch (declaration)
         {
             case NamespaceBlueprint namespaceBlueprint:
@@ -57,6 +62,13 @@ public class ReferenceResolver
         {
             IndexDeclaration(language, declaration, namespaceBlueprint);
         }
+    }
+
+    private bool DetermineAccessibility(Blueprint declaration)
+    {
+        return declaration is not CompoundTypeBlueprint compoundType ||
+           !compoundType.Characteristics.HasFlag(
+               CompoundTypeCharacteristics.File);
     }
 
     private void ResolveFile(FileBlueprint file)
