@@ -4,6 +4,7 @@ using Presentation;
 using Translation;
 using IR.Blueprints.Organization;
 using IR.ReferenceResolution;
+using IR.Translation.PostProcessing;
 
 string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));
@@ -46,6 +47,8 @@ new ParseResultConsolePrinter().Print(result);
 
 ParsedResultTranslator translator = new();
 FileBlueprint file = translator.Translate(result);
+
+new PostProcessor().Process([file]);
 
 ReferenceResolver resolver = new();
 resolver.Resolve(new List<FileBlueprint> { file });
