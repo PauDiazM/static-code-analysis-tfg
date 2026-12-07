@@ -143,6 +143,8 @@ public class CallableMapper
                 "abstract" => CallableModifiers.Abstract,
                 "virtual" => CallableModifiers.Virtual,
                 "override" => CallableModifiers.Override,
+                "private" => CallableModifiers.Private,
+                "protected" => CallableModifiers.Protected,
                 _ => CallableModifiers.None
             };
         }

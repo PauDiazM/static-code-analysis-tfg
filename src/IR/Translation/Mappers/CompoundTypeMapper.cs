@@ -169,6 +169,9 @@ public class CompoundTypeMapper
                 "sealed" => CompoundTypeCharacteristics.Sealed,
                 "static" => CompoundTypeCharacteristics.Static,
                 "partial" => CompoundTypeCharacteristics.Partial,
+                "file" => CompoundTypeCharacteristics.File,
+                "private" => CompoundTypeCharacteristics.Private,
+                "protected" => CompoundTypeCharacteristics.Protected,
                 _ => CompoundTypeCharacteristics.None
             };
         }
