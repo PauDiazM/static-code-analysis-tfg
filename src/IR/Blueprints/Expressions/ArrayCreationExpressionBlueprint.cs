@@ -17,6 +17,27 @@ public class ArrayCreationExpressionBlueprint : ExpressionBlueprint
     public IReadOnlyList<ExpressionBlueprint> SizeExpressions => _sizeExpressions;
     public IReadOnlyList<ExpressionBlueprint> Elements => _elements;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        foreach (ExpressionBlueprint sizeExpression in _sizeExpressions)
+        {
+            if (seen.Add(sizeExpression))
+            {
+                yield return sizeExpression;
+            }
+        }
+
+        foreach (ExpressionBlueprint element in _elements)
+        {
+            if (seen.Add(element))
+            {
+                yield return element;
+            }
+        }
+    }
+
     public void AddSizeExpression(ExpressionBlueprint expression)
     {
         ArgumentNullException.ThrowIfNull(expression);

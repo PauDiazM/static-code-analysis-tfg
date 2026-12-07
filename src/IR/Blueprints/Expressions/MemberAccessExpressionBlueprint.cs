@@ -18,6 +18,14 @@ public class MemberAccessExpressionBlueprint : ExpressionBlueprint
 
     public Blueprint? Declaration { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (ParentExpression is not null)
+        {
+            yield return ParentExpression;
+        }
+    }
+
     public void SetDeclaration(Blueprint declaration)
     {
         Declaration = declaration ?? throw new ArgumentNullException(nameof(declaration));

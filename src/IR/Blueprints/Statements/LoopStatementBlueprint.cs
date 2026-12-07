@@ -23,6 +23,47 @@ public class LoopStatementBlueprint : StatementBlueprint
 
     public BlockStatementBlueprint? Body { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        foreach (StatementBlueprint initialization in _initializations)
+        {
+            if (seen.Add(initialization))
+            {
+                yield return initialization;
+            }
+        }
+
+        if (Condition is not null && seen.Add(Condition))
+        {
+            yield return Condition;
+        }
+
+        foreach (ExpressionBlueprint update in _updates)
+        {
+            if (seen.Add(update))
+            {
+                yield return update;
+            }
+        }
+
+        if (IterationVariable is not null && seen.Add(IterationVariable))
+        {
+            yield return IterationVariable;
+        }
+
+        if (IterationSource is not null && seen.Add(IterationSource))
+        {
+            yield return IterationSource;
+        }
+
+        if (Body is not null && seen.Add(Body))
+        {
+            yield return Body;
+        }
+    }
+
     public void AddInitialization(StatementBlueprint initialization) =>
         AddUnique(_initializations, initialization, nameof(initialization));
 

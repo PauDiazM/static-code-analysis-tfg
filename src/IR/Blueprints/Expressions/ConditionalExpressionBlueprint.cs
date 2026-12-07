@@ -15,4 +15,20 @@ public class ConditionalExpressionBlueprint : ExpressionBlueprint
     public ExpressionBlueprint Condition { get; }
     public ExpressionBlueprint WhenTrue { get; }
     public ExpressionBlueprint WhenFalse { get; }
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        yield return Condition;
+
+        if (!ReferenceEquals(WhenTrue, Condition))
+        {
+            yield return WhenTrue;
+        }
+
+        if (!ReferenceEquals(WhenFalse, Condition) &&
+            !ReferenceEquals(WhenFalse, WhenTrue))
+        {
+            yield return WhenFalse;
+        }
+    }
 }

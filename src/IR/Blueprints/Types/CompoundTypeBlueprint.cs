@@ -47,6 +47,34 @@ public class CompoundTypeBlueprint : TypeBlueprint
 
     public CompoundTypeCharacteristics Characteristics { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (MethodBlueprint method in _methods)
+        {
+            yield return method;
+        }
+
+        foreach (FieldBlueprint field in _fields)
+        {
+            yield return field;
+        }
+
+        foreach (PropertyBlueprint property in _properties)
+        {
+            yield return property;
+        }
+
+        foreach (ConstructorBlueprint constructor in _constructors)
+        {
+            yield return constructor;
+        }
+
+        foreach (DestructorBlueprint destructor in _destructors)
+        {
+            yield return destructor;
+        }
+    }
+
     public void AddMethod(MethodBlueprint method) => AddMember(_methods, method, nameof(method));
 
     public void AddField(FieldBlueprint field) => AddMember(_fields, field, nameof(field));

@@ -12,6 +12,22 @@ public class InvocationExpressionBlueprint : ExpressionBlueprint
 
     public CallableBlueprint? Callable { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (Target is not null)
+        {
+            yield return Target;
+        }
+
+        foreach (ExpressionBlueprint argument in _arguments)
+        {
+            if (!ReferenceEquals(argument, Target))
+            {
+                yield return argument;
+            }
+        }
+    }
+
     public void AddArgument(ExpressionBlueprint argument)
     {
         ArgumentNullException.ThrowIfNull(argument);

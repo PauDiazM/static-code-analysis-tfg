@@ -31,6 +31,24 @@ using IR.Blueprints;
 
         public IReadOnlyList<string> Modifiers => _modifiers;
 
+        public override IEnumerable<Blueprint> GetChildren()
+        {
+            if (InitialValue is not null)
+            {
+                yield return InitialValue;
+            }
+
+            if (Getter is not null)
+            {
+                yield return Getter;
+            }
+
+            if (Setter is not null && !ReferenceEquals(Setter, Getter))
+            {
+                yield return Setter;
+            }
+        }
+
         public void AddModifier(string modifier)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(modifier);

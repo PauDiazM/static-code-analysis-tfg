@@ -22,6 +22,29 @@ public class TryStatementBlueprint : StatementBlueprint
     public IReadOnlyList<CatchClauseBlueprint> Catches => _catches;
     public BlockStatementBlueprint? Finally { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        if (seen.Add(Body))
+        {
+            yield return Body;
+        }
+
+        foreach (CatchClauseBlueprint catchClause in _catches)
+        {
+            if (catchClause.Body is not null && seen.Add(catchClause.Body))
+            {
+                yield return catchClause.Body;
+            }
+        }
+
+        if (Finally is not null && seen.Add(Finally))
+        {
+            yield return Finally;
+        }
+    }
+
     public void AddCatch(CatchClauseBlueprint catchClause)
     {
         ArgumentNullException.ThrowIfNull(catchClause);

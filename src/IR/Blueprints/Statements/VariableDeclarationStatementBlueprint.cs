@@ -8,6 +8,14 @@ public class VariableDeclarationStatementBlueprint : StatementBlueprint
 
     public IReadOnlyList<LocalVariableBlueprint> Variables => _variables.AsReadOnly();
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (LocalVariableBlueprint variable in _variables)
+        {
+            yield return variable;
+        }
+    }
+
     public void AddVariable(LocalVariableBlueprint variable)
     {
         ArgumentNullException.ThrowIfNull(variable);

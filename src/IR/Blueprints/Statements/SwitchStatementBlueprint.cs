@@ -36,6 +36,35 @@ public class SwitchStatementBlueprint : StatementBlueprint
     public ExpressionBlueprint Expression { get; }
     public IReadOnlyList<SwitchSectionBlueprint> Sections => _sections;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        if (seen.Add(Expression))
+        {
+            yield return Expression;
+        }
+
+        foreach (SwitchSectionBlueprint section in _sections)
+        {
+            foreach (ExpressionBlueprint label in section.Labels)
+            {
+                if (seen.Add(label))
+                {
+                    yield return label;
+                }
+            }
+
+            foreach (StatementBlueprint statement in section.Statements)
+            {
+                if (seen.Add(statement))
+                {
+                    yield return statement;
+                }
+            }
+        }
+    }
+
     public void AddSection(SwitchSectionBlueprint section)
     {
         ArgumentNullException.ThrowIfNull(section);

@@ -8,6 +8,22 @@ public class IndexerExpressionBlueprint : ExpressionBlueprint
 
     public IReadOnlyList<ExpressionBlueprint> Indices => _indices;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (Target is not null)
+        {
+            yield return Target;
+        }
+
+        foreach (ExpressionBlueprint index in _indices)
+        {
+            if (!ReferenceEquals(index, Target))
+            {
+                yield return index;
+            }
+        }
+    }
+
     public void AddIndex(ExpressionBlueprint index)
     {
         ArgumentNullException.ThrowIfNull(index);

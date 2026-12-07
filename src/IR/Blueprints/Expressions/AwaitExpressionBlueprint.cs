@@ -8,4 +8,9 @@ public class AwaitExpressionBlueprint : ExpressionBlueprint
     }
 
     public ExpressionBlueprint Operand { get; }
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        yield return Operand;
+    }
 }

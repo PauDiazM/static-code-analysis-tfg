@@ -15,4 +15,9 @@ public class CastExpressionBlueprint : ExpressionBlueprint
 
     public TypeReference TargetType { get; }
     public ExpressionBlueprint Operand { get; }
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        yield return Operand;
+    }
 }

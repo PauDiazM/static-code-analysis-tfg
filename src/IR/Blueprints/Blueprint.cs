@@ -1,4 +1,4 @@
-using Source;
+using IR.Blueprints.Location;
 
 namespace IR.Blueprints;
 
@@ -6,6 +6,11 @@ public abstract class Blueprint
 {
     public Guid Id { get; } = Guid.NewGuid();
 
-    public SourceLocation Location { get; set; } = new();
+    public SourceBlueprintLocation Location { get; set; } = new();
+
+    public virtual IEnumerable<Blueprint> GetChildren()
+    {
+        return Enumerable.Empty<Blueprint>();
+    }
     
 }

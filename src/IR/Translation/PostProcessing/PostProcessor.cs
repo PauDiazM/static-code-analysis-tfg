@@ -10,6 +10,7 @@ public class PostProcessor
     public void Process(List<FileBlueprint> blueprints)
     {
         ProcessNamespaces(blueprints);
+        AddFileToSourceLocations(blueprints);
     }
 
     private void ProcessNamespaces(List<FileBlueprint> files)
@@ -169,5 +170,29 @@ public class PostProcessor
             blueprint.Location.StartColumn,
             blueprint.Location.EndLine,
             blueprint.Location.EndColumn);
+    }
+
+    private void AddFileToSourceLocations(List<FileBlueprint> files)
+    {
+        foreach (var file in files)
+        {
+            Console.WriteLine($"Adding file to source locations: {file.FilePath}");
+            RecursivelyAddFileToSourceLocations(file, file);
+        }
+    }
+
+    private void RecursivelyAddFileToSourceLocations(
+        Blueprint blueprint,
+        FileBlueprint file)
+    {
+        if(blueprint is not FileBlueprint && blueprint is not NamespaceBlueprint)
+        {
+            blueprint.Location.File = file;
+        }
+
+        foreach (var child in blueprint.GetChildren())
+        {
+            RecursivelyAddFileToSourceLocations(child, file);
+        }
     }
 }

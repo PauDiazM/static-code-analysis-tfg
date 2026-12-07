@@ -12,4 +12,9 @@ public class TypeCheckExpressionBlueprint : ExpressionBlueprint
 
     public ExpressionBlueprint Operand { get; }
     public string Pattern { get; }
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        yield return Operand;
+    }
 }

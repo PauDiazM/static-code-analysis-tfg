@@ -1,5 +1,6 @@
 using IR.Blueprints.Organization;
 using Parsers;
+using Translation.Helpers;
 using Translation.Mappers;
 
 namespace Translation;
@@ -90,6 +91,8 @@ public class ParsedResultTranslator
                     break;
             }
         }
+
+        MapperHelper.SetLocation(file, CompilationUnit);
 
         return file;
     }

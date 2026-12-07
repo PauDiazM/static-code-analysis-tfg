@@ -29,6 +29,27 @@ public class FileBlueprint : Blueprint
 
     public IEnumerable<NamespaceBlueprint> Namespaces => Declarations.OfType<NamespaceBlueprint>();
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        foreach (ImportBlueprint import in _imports)
+        {
+            if (seen.Add(import))
+            {
+                yield return import;
+            }
+        }
+
+        foreach (Blueprint declaration in _declarations)
+        {
+            if (seen.Add(declaration))
+            {
+                yield return declaration;
+            }
+        }
+    }
+
     public void AddImport(ImportBlueprint import) => AddUnique(_imports, import, nameof(import));
 
     public void AddDeclaration(Blueprint declaration) =>

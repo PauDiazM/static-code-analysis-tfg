@@ -21,6 +21,14 @@ public class ObjectCreationExpressionBlueprint : ExpressionBlueprint
 
     public CallableBlueprint? Constructor { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (ExpressionBlueprint argument in _arguments)
+        {
+            yield return argument;
+        }
+    }
+
     public void AddArgument(ExpressionBlueprint argument)
     {
         ArgumentNullException.ThrowIfNull(argument);

@@ -6,6 +6,19 @@ public class InterpolatedStringExpressionBlueprint : ExpressionBlueprint
 
     public IReadOnlyList<ExpressionBlueprint> Interpolations => _interpolations;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        var seen = new HashSet<Blueprint>(ReferenceEqualityComparer.Instance);
+
+        foreach (ExpressionBlueprint interpolation in _interpolations)
+        {
+            if (seen.Add(interpolation))
+            {
+                yield return interpolation;
+            }
+        }
+    }
+
     public void AddInterpolation(ExpressionBlueprint expression)
     {
         ArgumentNullException.ThrowIfNull(expression);

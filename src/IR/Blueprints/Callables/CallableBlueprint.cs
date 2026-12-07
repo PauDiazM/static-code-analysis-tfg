@@ -23,6 +23,19 @@ public abstract class CallableBlueprint : NamedBlueprint
 
     public CallableModifiers Modifiers { get; set; }
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (ParameterBlueprint parameter in _parameters)
+        {
+            yield return parameter;
+        }
+
+        if (Body is not null)
+        {
+            yield return Body;
+        }
+    }
+
     public void AddParameter(ParameterBlueprint parameter)
     {
         ArgumentNullException.ThrowIfNull(parameter);

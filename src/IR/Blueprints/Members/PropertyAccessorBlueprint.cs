@@ -19,6 +19,14 @@ public class PropertyAccessorBlueprint : Blueprint
 
     public List<string> Modifiers => _modifiers;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (Body is not null)
+        {
+            yield return Body;
+        }
+    }
+
     public void AddModifier(string modifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modifier);

@@ -19,7 +19,15 @@ public class NamespaceBlueprint : NamedBlueprint
     public IReadOnlyList<SourceBlueprintLocation> SourceLocations
     => _sourceLocations;
 
-    public SourceLocation? GetLocation(FileBlueprint file)
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (Blueprint declaration in _declarations)
+        {
+            yield return declaration;
+        }
+    }
+
+    public SourceBlueprintLocation? GetLocation(FileBlueprint file)
     {
         ArgumentNullException.ThrowIfNull(file);
 
@@ -46,7 +54,8 @@ public class NamespaceBlueprint : NamedBlueprint
             return null;
         }
 
-        return new SourceLocation(
+        return new SourceBlueprintLocation(
+            file,
             new SourceSpan(
                 firstLocation.Span.StartOffset,
                 lastLocation.Span.EndOffset - firstLocation.Span.StartOffset),

@@ -22,6 +22,14 @@ public abstract class VariableBlueprint : NamedBlueprint
 
     public IReadOnlyList<string> Modifiers => _modifiers;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (InitialValue is not null)
+        {
+            yield return InitialValue;
+        }
+    }
+
     public void AddModifier(string modifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modifier);

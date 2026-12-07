@@ -6,6 +6,14 @@ public class BlockStatementBlueprint : StatementBlueprint
 
     public IReadOnlyList<StatementBlueprint> Statements => _statements.AsReadOnly();
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (StatementBlueprint statement in _statements)
+        {
+            yield return statement;
+        }
+    }
+
     public void AddStatement(StatementBlueprint statement)
     {
         ArgumentNullException.ThrowIfNull(statement);

@@ -12,4 +12,14 @@ public class ConditionalAccessExpressionBlueprint : ExpressionBlueprint
 
     public ExpressionBlueprint Receiver { get; }
     public ExpressionBlueprint WhenNotNull { get; }
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        yield return Receiver;
+
+        if (!ReferenceEquals(WhenNotNull, Receiver))
+        {
+            yield return WhenNotNull;
+        }
+    }
 }

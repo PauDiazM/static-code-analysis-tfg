@@ -5,8 +5,13 @@ namespace IR.Blueprints.Location;
 
 public sealed record SourceBlueprintLocation : SourceLocation
 {
+    public SourceBlueprintLocation()
+    : base()
+    {
+    }
+
     public SourceBlueprintLocation(
-        FileBlueprint file,
+        FileBlueprint? file,
         SourceSpan span,
         int startLine,
         int startColumn,
@@ -16,5 +21,5 @@ public sealed record SourceBlueprintLocation : SourceLocation
     {
         File = file;
     }
-    public FileBlueprint File { get; }
+    public FileBlueprint? File { get; set; }
 }

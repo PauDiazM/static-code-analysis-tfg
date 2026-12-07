@@ -6,6 +6,14 @@ public class ArrayInitializerExpressionBlueprint : ExpressionBlueprint
 
     public IReadOnlyList<ExpressionBlueprint> Elements => _elements;
 
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        foreach (ExpressionBlueprint element in _elements)
+        {
+            yield return element;
+        }
+    }
+
     public void AddElement(ExpressionBlueprint element)
     {
         ArgumentNullException.ThrowIfNull(element);

@@ -10,4 +10,12 @@ public class UnaryExpressionBlueprint : ExpressionBlueprint
 
     public void SetOperand(ExpressionBlueprint operand) =>
         Operand = operand ?? throw new ArgumentNullException(nameof(operand));
+
+    public override IEnumerable<Blueprint> GetChildren()
+    {
+        if (Operand is not null)
+        {
+            yield return Operand;
+        }
+    }
 }

@@ -1,6 +1,5 @@
 using IR.Blueprints;
 using System.Text;
-using IR;
 using IR.Blueprints.Callables;
 using IR.Blueprints.Expressions;
 using IR.Blueprints.Members;
@@ -9,7 +8,7 @@ using IR.Blueprints.References;
 using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
-using Source;
+using IR.Blueprints.Location;
 
 namespace Presentation;
 
@@ -808,7 +807,7 @@ public class FileBlueprintConsolePrinter
         return GetLocationInfo(blueprint.Location);
     }
 
-    private static string GetLocationInfo(SourceLocation? location)
+    private static string GetLocationInfo(SourceBlueprintLocation? location)
     {
         if (location is null)
         {
