@@ -11,6 +11,7 @@ public class PostProcessor
     {
         ProcessNamespaces(blueprints);
         AddFileToSourceLocations(blueprints);
+        AddParentInformation(blueprints);
     }
 
     private void ProcessNamespaces(List<FileBlueprint> files)
@@ -193,6 +194,26 @@ public class PostProcessor
         foreach (var child in blueprint.GetChildren())
         {
             RecursivelyAddFileToSourceLocations(child, file);
+        }
+    }
+
+    private void AddParentInformation(List<FileBlueprint> files)
+    {
+        foreach (var file in files)
+        {
+            RecursivelyAddParentInformation(file, null);
+        }
+    }
+
+    private void RecursivelyAddParentInformation(
+        Blueprint blueprint,
+        Blueprint? parent)
+    {
+        blueprint.Parent = parent;
+
+        foreach (var child in blueprint.GetChildren())
+        {
+            RecursivelyAddParentInformation(child, blueprint);
         }
     }
 }

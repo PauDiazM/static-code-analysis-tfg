@@ -12,5 +12,7 @@ public abstract class Blueprint
     {
         return Enumerable.Empty<Blueprint>();
     }
+
+    public Blueprint? Parent { get; set; }
     
 }
