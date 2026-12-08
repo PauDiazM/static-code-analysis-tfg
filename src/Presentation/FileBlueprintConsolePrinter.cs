@@ -727,17 +727,6 @@ public class FileBlueprintConsolePrinter
                     builder,
                     indentation + 2);
                 break;
-
-            case NamedTypeReference named:
-                if (named.Namespace is not null)
-                {
-                    AppendLine(
-                        builder,
-                        indentation,
-                        FormatLabelValue("Namespace", named.Namespace));
-                }
-                PrintReference(named.ResolvedType, "Resolved type", builder, indentation);
-                break;
         }
     }
 
@@ -779,9 +768,7 @@ public class FileBlueprintConsolePrinter
     {
         string result = type switch
         {
-            NamedTypeReference namedType => namedType.Namespace is null
-                ? namedType.Name
-                : $"{namedType.Namespace}.{namedType.Name}",
+            NamedTypeReference namedType => namedType.Name,
             GenericTypeReference genericType =>
                 $"{FormatType(genericType.GenericType)}" +
                 $"<{string.Join(", ", genericType.TypeArguments.Select(FormatType))}>",

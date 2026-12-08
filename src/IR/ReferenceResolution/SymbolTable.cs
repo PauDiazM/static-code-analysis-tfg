@@ -60,4 +60,26 @@ public class SymbolTable
 
         return null;
     }
+
+    public Blueprint? ResolveReference(
+    string name,
+    Type blueprintType,
+    string[]? namespaces = null)
+    {
+        if (!_nameToKeysMap.TryGetValue(name, out var keys))
+            return null;
+
+        foreach (var key in keys)
+        {
+            if (namespaces != null && !namespaces.Contains(key.Namespace))
+                continue;
+
+            if (blueprintType.IsInstanceOfType(_symbols[key]))
+                return _symbols[key];
+        }
+
+        return null;
+    }
+
+    public IEnumerable<Blueprint> Values => _symbols.Values;
 }
