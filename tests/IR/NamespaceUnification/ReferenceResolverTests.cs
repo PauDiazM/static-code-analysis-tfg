@@ -1,7 +1,12 @@
 using Factories.Languages;
+using IR.Blueprints.Callables;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.Members;
 using IR.Blueprints.Organization;
 using IR.Blueprints.References;
+using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
+using IR.Blueprints.Variables;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
 using Xunit;
@@ -109,6 +114,195 @@ public class ReferenceResolverTests
         new ReferenceResolver().Resolve([contractsFile, implementationFile]);
 
         Assert.Same(contractsNamespace, import.Declaration);
+    }
+
+    [Fact]
+    public void Resolve_BindsIdentifierMemberInvocationAndConstructorExpressions()
+    {
+        FileBlueprint file = new("Expressions.cs", Language.CSharp);
+        NamespaceBlueprint namespaceBlueprint = new("Application");
+        CompoundTypeBlueprint deviceType = new(
+            "Device",
+            CompoundTypeKind.Class);
+        FieldBlueprint nameField = new(
+            "Name",
+            deviceType.Id,
+            new NamedTypeReference("string"));
+        deviceType.AddField(nameField);
+
+        MethodBlueprint transformMethod = new(
+            "Transform",
+            deviceType.Id,
+            new NamedTypeReference("Device"));
+        deviceType.AddMethod(transformMethod);
+
+        ConstructorBlueprint constructor = new(
+            "Device",
+            deviceType.Id,
+            new NamedTypeReference("Device"));
+        deviceType.AddConstructor(constructor);
+
+        CompoundTypeBlueprint controllerType = new(
+            "Controller",
+            CompoundTypeKind.Class);
+        MethodBlueprint runMethod = new(
+            "Run",
+            controllerType.Id,
+            new NamedTypeReference("void"));
+        ParameterBlueprint deviceParameter = new(
+            "device",
+            new NamedTypeReference("Device"));
+        runMethod.AddParameter(deviceParameter);
+
+        LocalVariableBlueprint localDevice = new(
+            "localDevice",
+            new NamedTypeReference("Device"));
+        VariableDeclarationStatementBlueprint localDeclaration = new();
+        localDeclaration.AddVariable(localDevice);
+
+        IdentifierExpressionBlueprint localIdentifier =
+            new("localDevice");
+        IdentifierExpressionBlueprint memberReceiver = new("device");
+        MemberAccessExpressionBlueprint memberAccess = new("Name")
+        {
+            ParentExpression = memberReceiver
+        };
+        MemberAccessExpressionBlueprint invocationTarget =
+            new("Transform")
+            {
+                ParentExpression = new IdentifierExpressionBlueprint("device")
+            };
+        InvocationExpressionBlueprint invocation = new()
+        {
+            Target = invocationTarget
+        };
+        ObjectCreationExpressionBlueprint creation =
+            new(new NamedTypeReference("Device"));
+
+        BlockStatementBlueprint body = new();
+        body.AddStatement(localDeclaration);
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = localIdentifier
+        });
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = memberAccess
+        });
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = invocation
+        });
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = creation
+        });
+        runMethod.Body = body;
+        controllerType.AddMethod(runMethod);
+
+        namespaceBlueprint.AddDeclaration(deviceType);
+        namespaceBlueprint.AddDeclaration(controllerType);
+        file.AddDeclaration(namespaceBlueprint);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(localDevice, localIdentifier.Declaration);
+        Assert.Same(
+            deviceParameter,
+            ((IdentifierExpressionBlueprint)invocationTarget.ParentExpression!).Declaration);
+        Assert.Same(nameField, memberAccess.Declaration);
+        Assert.Same(transformMethod, invocation.Callable);
+        Assert.Same(constructor, creation.Constructor);
+    }
+
+    [Fact]
+    public void Resolve_BindsEarlierVariableInSameDeclarationStatement()
+    {
+        FileBlueprint file = new("Locals.cs", Language.CSharp);
+        NamespaceBlueprint namespaceBlueprint = new("Application");
+        CompoundTypeBlueprint type = new(
+            "Example",
+            CompoundTypeKind.Class);
+        MethodBlueprint method = new(
+            "Run",
+            type.Id,
+            new NamedTypeReference("void"));
+
+        LocalVariableBlueprint first = new(
+            "first",
+            new NamedTypeReference("int"));
+        IdentifierExpressionBlueprint firstReference = new("first");
+        LocalVariableBlueprint second = new(
+            "second",
+            new NamedTypeReference("int"))
+        {
+            InitialValue = firstReference
+        };
+        VariableDeclarationStatementBlueprint declaration = new();
+        declaration.AddVariable(first);
+        declaration.AddVariable(second);
+
+        BlockStatementBlueprint body = new();
+        body.AddStatement(declaration);
+        method.Body = body;
+        type.AddMethod(method);
+        namespaceBlueprint.AddDeclaration(type);
+        file.AddDeclaration(namespaceBlueprint);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(first, firstReference.Declaration);
+    }
+
+    [Fact]
+    public void Resolve_BindsLoopInitializationVariableInConditionAndBody()
+    {
+        FileBlueprint file = new("LoopLocals.cs", Language.CSharp);
+        NamespaceBlueprint namespaceBlueprint = new("Application");
+        CompoundTypeBlueprint type = new(
+            "Example",
+            CompoundTypeKind.Class);
+        MethodBlueprint method = new(
+            "Run",
+            type.Id,
+            new NamedTypeReference("void"));
+
+        LocalVariableBlueprint counter = new(
+            "counter",
+            new NamedTypeReference("int"));
+        VariableDeclarationStatementBlueprint declaration = new();
+        declaration.AddVariable(counter);
+
+        IdentifierExpressionBlueprint condition = new("counter");
+        IdentifierExpressionBlueprint bodyReference = new("counter");
+        BlockStatementBlueprint loopBody = new();
+        loopBody.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = bodyReference
+        });
+
+        LoopStatementBlueprint loop = new()
+        {
+            Kind = LoopKind.For,
+            Condition = condition,
+            Body = loopBody
+        };
+        loop.AddInitialization(declaration);
+
+        BlockStatementBlueprint body = new();
+        body.AddStatement(loop);
+        method.Body = body;
+        type.AddMethod(method);
+        namespaceBlueprint.AddDeclaration(type);
+        file.AddDeclaration(namespaceBlueprint);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(counter, condition.Declaration);
+        Assert.Same(counter, bodyReference.Declaration);
     }
 
     [Fact]

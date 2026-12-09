@@ -1,8 +1,11 @@
 using Factories.Languages;
 using IR.Blueprints;
 using IR.Blueprints.Callables;
+using IR.Blueprints.Expressions;
+using IR.Blueprints.Members;
 using IR.Blueprints.Organization;
 using IR.Blueprints.References;
+using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
 
@@ -104,6 +107,13 @@ public class ReferenceResolver
         SymbolTable localTable = IndexLocalDeclarations(file);
         TraverseChildren(file, blueprint => 
             ResolveBlueprint(blueprint, localTable));
+        TraverseChildrenPostOrder(file, blueprint =>
+        {
+            if (blueprint is ExpressionBlueprint expression)
+            {
+                ResolveExpressionReferences(expression, localTable);
+            }
+        });
     }
 
     private void TraverseChildren(
@@ -115,6 +125,18 @@ public class ReferenceResolver
             action(child);
             TraverseChildren(child, action);
         }
+    }
+
+    private void TraverseChildrenPostOrder(
+        Blueprint blueprint,
+        Action<Blueprint> action)
+    {
+        foreach (var child in blueprint.GetChildren())
+        {
+            TraverseChildrenPostOrder(child, action);
+        }
+
+        action(blueprint);
     }
 
     private void ResolveBlueprint(Blueprint blueprint, 
@@ -131,11 +153,21 @@ public class ReferenceResolver
             case VariableBlueprint variableBlueprint:
                 ResolveVariableBlueprint(variableBlueprint, localTable);
                 break;
+            case PropertyBlueprint propertyBlueprint:
+                ResolveReference(
+                    propertyBlueprint.Type,
+                    localTable,
+                    typeof(CompoundTypeBlueprint),
+                    propertyBlueprint);
+                break;
             case CallableBlueprint callableBlueprint:
                 ResolveCallableBlueprint(callableBlueprint, localTable);
                 break;
             case ImportBlueprint importBlueprint:
                 ResolveImportBlueprint(importBlueprint);
+                break;
+            case ExpressionBlueprint expressionBlueprint:
+                ResolveExpressionBlueprint(expressionBlueprint, localTable);
                 break;
         }
     }
@@ -180,6 +212,534 @@ public class ReferenceResolver
         ImportBlueprint blueprint)
     {
         blueprint.Declaration = ResolveImport(blueprint.ImportedName, typeof(NamespaceBlueprint));
+    }
+
+    private void ResolveExpressionBlueprint(
+        ExpressionBlueprint blueprint,
+        SymbolTable localTable)
+    {
+        if (blueprint.ResultType is not null)
+        {
+            ResolveReference(
+                blueprint.ResultType,
+                localTable,
+                typeof(CompoundTypeBlueprint),
+                blueprint);
+        }
+    }
+
+    private void ResolveExpressionReferences(
+        ExpressionBlueprint blueprint,
+        SymbolTable localTable)
+    {
+        switch (blueprint)
+        {
+            case IdentifierExpressionBlueprint identifier:
+                ResolveIdentifierExpression(identifier, localTable);
+                break;
+            case MemberAccessExpressionBlueprint memberAccess:
+                ResolveMemberAccessExpression(memberAccess);
+                break;
+            case InvocationExpressionBlueprint invocation:
+                ResolveInvocationExpression(invocation);
+                break;
+            case ObjectCreationExpressionBlueprint objectCreation:
+                ResolveObjectCreationExpression(objectCreation);
+                break;
+        }
+    }
+
+    private void ResolveIdentifierExpression(
+        IdentifierExpressionBlueprint blueprint,
+        SymbolTable localTable)
+    {
+        Blueprint? declaration = ResolveVisibleVariable(blueprint)
+            ?? ResolveCurrentTypeMember(
+                blueprint.Identifier,
+                blueprint,
+                GetInvocationArguments(blueprint))
+            ?? ResolveNamedDeclaration(
+                blueprint.Identifier,
+                blueprint,
+                localTable);
+
+        if (declaration is null && blueprint.Identifier == "this")
+        {
+            declaration = GetParentCompoundType(blueprint);
+        }
+        else if (declaration is null && blueprint.Identifier == "base")
+        {
+            declaration = GetParentCompoundType(blueprint)?.BaseTypes
+                .Select(GetResolvedType)
+                .FirstOrDefault(type => type is not null);
+        }
+
+        if (declaration is null)
+        {
+            return;
+        }
+
+        blueprint.Declaration = declaration;
+        blueprint.ResultType = GetDeclarationType(declaration);
+    }
+
+    private void ResolveMemberAccessExpression(
+        MemberAccessExpressionBlueprint blueprint)
+    {
+        if (blueprint.ParentExpression is null)
+        {
+            return;
+        }
+
+        CompoundTypeBlueprint? receiverType =
+            GetExpressionType(blueprint.ParentExpression);
+        if (receiverType is null)
+        {
+            return;
+        }
+
+        IEnumerable<Blueprint> members = FindMembers(receiverType, blueprint.Name);
+        IReadOnlyList<ExpressionBlueprint>? arguments =
+            GetInvocationArguments(blueprint);
+
+        Blueprint? declaration = arguments is not null
+            ? SelectCallable(members.OfType<CallableBlueprint>(), arguments)
+            : members.FirstOrDefault(member =>
+                member is VariableBlueprint or PropertyBlueprint)
+                ?? members.OfType<CallableBlueprint>().FirstOrDefault();
+
+        if (declaration is not null)
+        {
+            blueprint.SetDeclaration(declaration);
+        }
+    }
+
+    private void ResolveInvocationExpression(
+        InvocationExpressionBlueprint blueprint)
+    {
+        if (blueprint.Target is null)
+        {
+            return;
+        }
+
+        CallableBlueprint? callable = blueprint.Target switch
+        {
+            IdentifierExpressionBlueprint identifier =>
+                identifier.Declaration as CallableBlueprint,
+            MemberAccessExpressionBlueprint memberAccess =>
+                memberAccess.Declaration as CallableBlueprint,
+            _ => null
+        };
+
+        if (callable is not null)
+        {
+            blueprint.Callable = callable;
+            blueprint.ResultType = callable.ReturnType;
+        }
+    }
+
+    private void ResolveObjectCreationExpression(
+        ObjectCreationExpressionBlueprint blueprint)
+    {
+        CompoundTypeBlueprint? type =
+            GetResolvedType(blueprint.InstantiatedType);
+        if (type is null)
+        {
+            return;
+        }
+
+        blueprint.Constructor = SelectCallable(
+            type.Constructors,
+            blueprint.Arguments);
+    }
+
+    private Blueprint? ResolveVisibleVariable(
+        IdentifierExpressionBlueprint identifier)
+    {
+        Blueprint current = identifier;
+        while (current.Parent is Blueprint parent)
+        {
+            if (parent is VariableDeclarationStatementBlueprint declaration)
+            {
+                if (current is not LocalVariableBlueprint variable)
+                {
+                    throw new InvalidOperationException(
+                        "A variable declaration statement must contain local variables.");
+                }
+
+                int variableIndex = IndexOfVariable(declaration, variable);
+                if (variableIndex < 0)
+                {
+                    throw new InvalidOperationException(
+                        "The local variable is missing from its parent declaration statement.");
+                }
+
+                for (int index = variableIndex - 1; index >= 0; index--)
+                {
+                    if (declaration.Variables[index].Name == identifier.Identifier)
+                    {
+                        return declaration.Variables[index];
+                    }
+                }
+            }
+            else if (parent is BlockStatementBlueprint block)
+            {
+                if (current is not StatementBlueprint statement)
+                {
+                    throw new InvalidOperationException(
+                        "A block statement must contain statement blueprints.");
+                }
+
+                int statementIndex = IndexOfStatement(block, statement);
+                if (statementIndex < 0)
+                {
+                    throw new InvalidOperationException(
+                        "The statement is missing from its parent block.");
+                }
+
+                for (int index = statementIndex - 1; index >= 0; index--)
+                {
+                    if (block.Statements[index] is VariableDeclarationStatementBlueprint variables)
+                    {
+                        LocalVariableBlueprint? match = variables.Variables
+                            .LastOrDefault(variable => variable.Name == identifier.Identifier);
+                        if (match is not null)
+                        {
+                            return match;
+                        }
+                    }
+                }
+            }
+            else if (parent is LoopStatementBlueprint loop)
+            {
+                StatementBlueprint? currentInitialization =
+                    current as StatementBlueprint;
+                int initializationIndex = loop.Initializations.Count;
+                bool isInitialization = false;
+                if (currentInitialization is not null &&
+                    loop.Initializations.Contains(currentInitialization))
+                {
+                    isInitialization = true;
+                    initializationIndex = IndexOfInitialization(
+                        loop,
+                        currentInitialization);
+                    if (initializationIndex < 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The initialization statement is missing from its parent loop.");
+                    }
+                }
+
+                bool isBeforeIterationVariable =
+                    isInitialization ||
+                    ReferenceEquals(current, loop.IterationSource);
+
+                if (!isBeforeIterationVariable &&
+                    loop.IterationVariable?.Name == identifier.Identifier)
+                {
+                    return loop.IterationVariable;
+                }
+
+                for (int index = initializationIndex - 1; index >= 0; index--)
+                {
+                    if (loop.Initializations[index] is VariableDeclarationStatementBlueprint variables)
+                    {
+                        LocalVariableBlueprint? match = variables.Variables
+                            .LastOrDefault(variable => variable.Name == identifier.Identifier);
+                        if (match is not null)
+                        {
+                            return match;
+                        }
+                    }
+                }
+            }
+            else if (parent is CallableBlueprint callable)
+            {
+                return callable.Parameters
+                    .FirstOrDefault(parameter => parameter.Name == identifier.Identifier);
+            }
+
+            current = parent;
+        }
+
+        return null;
+    }
+
+    private static int IndexOfStatement(
+        BlockStatementBlueprint block,
+        StatementBlueprint statement)
+    {
+        for (int index = 0; index < block.Statements.Count; index++)
+        {
+            if (ReferenceEquals(block.Statements[index], statement))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int IndexOfVariable(
+        VariableDeclarationStatementBlueprint declaration,
+        LocalVariableBlueprint variable)
+    {
+        for (int index = 0; index < declaration.Variables.Count; index++)
+        {
+            if (ReferenceEquals(declaration.Variables[index], variable))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int IndexOfInitialization(
+        LoopStatementBlueprint loop,
+        StatementBlueprint initialization)
+    {
+        for (int index = 0; index < loop.Initializations.Count; index++)
+        {
+            if (ReferenceEquals(loop.Initializations[index], initialization))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private Blueprint? ResolveCurrentTypeMember(
+        string name,
+        Blueprint context,
+        IReadOnlyList<ExpressionBlueprint>? arguments)
+    {
+        CompoundTypeBlueprint? containingType = GetParentCompoundType(context);
+        if (containingType is null)
+        {
+            return null;
+        }
+
+        IEnumerable<Blueprint> members = FindMembers(containingType, name);
+        if (arguments is not null)
+        {
+            return SelectCallable(
+                members.OfType<CallableBlueprint>(),
+                arguments);
+        }
+
+        return members.FirstOrDefault(member =>
+                   member is VariableBlueprint or PropertyBlueprint)
+               ?? members.OfType<CallableBlueprint>().FirstOrDefault();
+    }
+
+    private IEnumerable<Blueprint> FindMembers(
+        CompoundTypeBlueprint type,
+        string name)
+    {
+        return FindMembers(type, name, new HashSet<Guid>());
+    }
+
+    private IEnumerable<Blueprint> FindMembers(
+        CompoundTypeBlueprint type,
+        string name,
+        HashSet<Guid> visited)
+    {
+        if (!visited.Add(type.Id))
+        {
+            return Enumerable.Empty<Blueprint>();
+        }
+
+        IEnumerable<Blueprint> directMembers = type.GetAllMembers()
+            .OfType<Blueprint>()
+            .Where(member => member is NamedBlueprint named && named.Name == name);
+
+        IEnumerable<Blueprint> inheritedMembers = type.BaseTypes
+            .Concat(type.ImplementedInterfaces)
+            .Select(GetResolvedType)
+            .Where(baseType => baseType is not null)
+            .SelectMany(baseType => FindMembers(baseType!, name, visited));
+
+        return directMembers.Concat(inheritedMembers);
+    }
+
+    private Blueprint? ResolveNamedDeclaration(
+        string name,
+        Blueprint context,
+        SymbolTable localTable)
+    {
+        Blueprint? localDeclaration = localTable.ResolveReference(
+            name,
+            typeof(CompoundTypeBlueprint));
+        if (localDeclaration is not null)
+        {
+            return localDeclaration;
+        }
+
+        string[] namespaces = GetVisibleNamespaceNames(context).ToArray();
+        Blueprint? declaration = namespaces.Length == 0
+            ? _symbolTable.ResolveReference(name, typeof(CompoundTypeBlueprint))
+            : _symbolTable.ResolveReference(
+                name,
+                typeof(CompoundTypeBlueprint),
+                namespaces);
+        if (declaration is not null)
+        {
+            return declaration;
+        }
+
+        string[] importedNamespaces = context.Location.File?.Imports
+            .Select(import => import.ImportedName)
+            .ToArray() ?? [];
+        declaration = _symbolTable.ResolveReference(
+            name,
+            typeof(CompoundTypeBlueprint),
+            importedNamespaces);
+        if (declaration is not null)
+        {
+            return declaration;
+        }
+
+        return (namespaces.Length == 0
+                ? _symbolTable.ResolveReference(name, typeof(CallableBlueprint))
+                : _symbolTable.ResolveReference(
+                    name,
+                    typeof(CallableBlueprint),
+                    namespaces))
+            ?? _symbolTable.ResolveReference(
+                name,
+                typeof(CallableBlueprint),
+                importedNamespaces);
+    }
+
+    private IEnumerable<string> GetVisibleNamespaceNames(Blueprint context)
+    {
+        NamespaceBlueprint? parentNamespace = GetParentNamespace(context);
+        if (parentNamespace is null)
+        {
+            return Enumerable.Empty<string>();
+        }
+
+        return new[] { parentNamespace }
+            .Concat(GetParentNamespaces([parentNamespace]))
+            .Select(namespaceBlueprint => namespaceBlueprint.Name)
+            .Distinct();
+    }
+
+    private static IReadOnlyList<ExpressionBlueprint>? GetInvocationArguments(
+        Blueprint target)
+    {
+        return target.Parent is InvocationExpressionBlueprint invocation &&
+               ReferenceEquals(invocation.Target, target)
+            ? invocation.Arguments
+            : null;
+    }
+
+    private static CallableBlueprint? SelectCallable(
+        IEnumerable<CallableBlueprint> candidates,
+        IReadOnlyList<ExpressionBlueprint> arguments)
+    {
+        return candidates
+            .Where(candidate => candidate.Parameters.Count == arguments.Count)
+            .OrderByDescending(candidate => GetArgumentMatchScore(candidate, arguments))
+            .FirstOrDefault();
+    }
+
+    private static int GetArgumentMatchScore(
+        CallableBlueprint candidate,
+        IReadOnlyList<ExpressionBlueprint> arguments)
+    {
+        int score = 0;
+        for (int index = 0; index < arguments.Count; index++)
+        {
+            TypeReference? argumentType = arguments[index].ResultType;
+            TypeReference parameterType = candidate.Parameters[index].Type;
+            if (argumentType is null)
+            {
+                continue;
+            }
+
+            CompoundTypeBlueprint? argumentResolved = GetResolvedType(argumentType);
+            CompoundTypeBlueprint? parameterResolved = GetResolvedType(parameterType);
+            if (argumentResolved is not null &&
+                ReferenceEquals(argumentResolved, parameterResolved))
+            {
+                score += 2;
+            }
+            else if (argumentType is NamedTypeReference argumentNamed &&
+                     parameterType is NamedTypeReference parameterNamed &&
+                     argumentNamed.Name == parameterNamed.Name)
+            {
+                score++;
+            }
+        }
+
+        return score;
+    }
+
+    private CompoundTypeBlueprint? GetExpressionType(ExpressionBlueprint expression)
+    {
+        if (expression is IdentifierExpressionBlueprint identifier &&
+            identifier.Identifier is "this" or "base")
+        {
+            CompoundTypeBlueprint? containingType = GetParentCompoundType(identifier);
+            if (identifier.Identifier == "base")
+            {
+                return containingType?.BaseTypes
+                    .Select(GetResolvedType)
+                    .FirstOrDefault(type => type is not null);
+            }
+
+            return containingType;
+        }
+
+        return expression.ResultType is null
+            ? null
+            : GetResolvedType(expression.ResultType);
+    }
+
+    private static CompoundTypeBlueprint? GetResolvedType(TypeReference reference)
+    {
+        return reference switch
+        {
+            NamedTypeReference namedReference => namedReference.ResolvedType,
+            GenericTypeReference genericReference =>
+                GetResolvedType(genericReference.GenericType),
+            _ => null
+        };
+    }
+
+    private static TypeReference? GetDeclarationType(Blueprint declaration)
+    {
+        return declaration switch
+        {
+            VariableBlueprint variable => variable.Type,
+            PropertyBlueprint property => property.Type,
+            CallableBlueprint callable => callable.ReturnType,
+            CompoundTypeBlueprint compoundType =>
+                new NamedTypeReference(compoundType.Name)
+                {
+                    ResolvedType = compoundType
+                },
+            _ => null
+        };
+    }
+
+    private static CompoundTypeBlueprint? GetParentCompoundType(Blueprint blueprint)
+    {
+        Blueprint? current = blueprint.Parent;
+        while (current is not null)
+        {
+            if (current is CompoundTypeBlueprint compoundType)
+            {
+                return compoundType;
+            }
+
+            current = current.Parent;
+        }
+
+        return null;
     }
 
     private void ResolveReference(TypeReference reference, 
