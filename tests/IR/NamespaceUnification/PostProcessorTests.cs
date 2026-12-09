@@ -188,9 +188,10 @@ public class PostProcessorTests
         };
     }
 
-    private static SourceLocation CreateLocation(int startOffset)
+    private static SourceBlueprintLocation CreateLocation(int startOffset)
     {
-        return new SourceLocation(
+        return new SourceBlueprintLocation(
+            null,
             new SourceSpan(startOffset, 5),
             startOffset,
             1,
