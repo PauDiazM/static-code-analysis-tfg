@@ -747,8 +747,40 @@ public class ReferenceResolver
         Type type,
         Blueprint blueprint)
     {
-        if(reference is not NamedTypeReference namedReference)
+        switch (reference)
+        {
+            case ArrayTypeReference arrayReference:
+                ResolveReference(
+                    arrayReference.ElementType,
+                    localTable,
+                    type,
+                    blueprint);
+                return;
+
+            case GenericTypeReference genericReference:
+                ResolveReference(
+                    genericReference.GenericType,
+                    localTable,
+                    type,
+                    blueprint);
+
+                foreach (TypeReference typeArgument in genericReference.TypeArguments)
+                {
+                    ResolveReference(
+                        typeArgument,
+                        localTable,
+                        type,
+                        blueprint);
+                }
+
+                return;
+
+        }
+
+        if (reference is not NamedTypeReference namedReference)
+        {
             return;
+        }
 
         NamespaceBlueprint? parentNamespace = GetParentNamespace(blueprint);
         

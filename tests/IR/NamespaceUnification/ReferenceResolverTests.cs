@@ -99,6 +99,50 @@ public class ReferenceResolverTests
     }
 
     [Fact]
+    public void Resolve_ResolvesNamedTypesInsideArrayAndGenericReferences()
+    {
+        FileBlueprint file = new("GenericTypes.cs", Language.CSharp);
+        NamespaceBlueprint namespaceBlueprint = new("Application");
+        CompoundTypeBlueprint widgetType = new(
+            "Widget",
+            CompoundTypeKind.Class);
+        CompoundTypeBlueprint boxType = new(
+            "Box",
+            CompoundTypeKind.Class);
+        CompoundTypeBlueprint ownerType = new(
+            "Owner",
+            CompoundTypeKind.Class);
+
+        NamedTypeReference arrayElementType = new("Widget");
+        ownerType.AddField(new FieldBlueprint(
+            "Widgets",
+            ownerType.Id,
+            new ArrayTypeReference(arrayElementType)));
+
+        NamedTypeReference genericTypeName = new("Box");
+        NamedTypeReference genericArrayElementName = new("Widget");
+        GenericTypeReference genericType = new(genericTypeName);
+        genericType.TypeArguments.Add(
+            new ArrayTypeReference(genericArrayElementName));
+        ownerType.AddField(new FieldBlueprint(
+            "WidgetBoxes",
+            ownerType.Id,
+            genericType));
+
+        namespaceBlueprint.AddDeclaration(widgetType);
+        namespaceBlueprint.AddDeclaration(boxType);
+        namespaceBlueprint.AddDeclaration(ownerType);
+        file.AddDeclaration(namespaceBlueprint);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(widgetType, arrayElementType.ResolvedType);
+        Assert.Same(boxType, genericTypeName.ResolvedType);
+        Assert.Same(widgetType, genericArrayElementName.ResolvedType);
+    }
+
+    [Fact]
     public void Resolve_BindsImportToNamespaceDeclaration()
     {
         FileBlueprint contractsFile = new("Contracts.cs", Language.CSharp);
