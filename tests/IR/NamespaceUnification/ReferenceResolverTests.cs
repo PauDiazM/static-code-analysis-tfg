@@ -143,6 +143,54 @@ public class ReferenceResolverTests
     }
 
     [Fact]
+    public void Resolve_ResolvesQualifiedTypesInNestedNamespaces()
+    {
+        FileBlueprint file = new("QualifiedTypes.cs", Language.CSharp);
+
+        NamespaceBlueprint namespaceA = new("A");
+        NamespaceBlueprint modelsA = new("Models");
+        CompoundTypeBlueprint widgetA = new(
+            "Widget",
+            CompoundTypeKind.Class);
+        modelsA.AddDeclaration(widgetA);
+        namespaceA.AddDeclaration(modelsA);
+
+        NamespaceBlueprint namespaceB = new("B");
+        NamespaceBlueprint modelsB = new("Models");
+        CompoundTypeBlueprint widgetB = new(
+            "Widget",
+            CompoundTypeKind.Class);
+        modelsB.AddDeclaration(widgetB);
+        namespaceB.AddDeclaration(modelsB);
+
+        NamespaceBlueprint clientNamespace = new("Client");
+        CompoundTypeBlueprint clientType = new(
+            "Client",
+            CompoundTypeKind.Class);
+        NamedTypeReference typeFromA = new("A.Models.Widget");
+        NamedTypeReference typeFromB = new("B.Models.Widget");
+        clientType.AddField(new FieldBlueprint(
+            "First",
+            clientType.Id,
+            typeFromA));
+        clientType.AddField(new FieldBlueprint(
+            "Second",
+            clientType.Id,
+            typeFromB));
+        clientNamespace.AddDeclaration(clientType);
+
+        file.AddDeclaration(namespaceA);
+        file.AddDeclaration(namespaceB);
+        file.AddDeclaration(clientNamespace);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(widgetA, typeFromA.ResolvedType);
+        Assert.Same(widgetB, typeFromB.ResolvedType);
+    }
+
+    [Fact]
     public void Resolve_BindsImportToNamespaceDeclaration()
     {
         FileBlueprint contractsFile = new("Contracts.cs", Language.CSharp);

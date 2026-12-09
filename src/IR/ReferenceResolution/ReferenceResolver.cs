@@ -57,7 +57,12 @@ public class ReferenceResolver
                 break;
 
             case NamedBlueprint namedBlueprint:
-                var key = new SymbolKey(namedBlueprint.Name, language, @namespace?.Name);
+                var key = new SymbolKey(
+                    namedBlueprint.Name,
+                    language,
+                    @namespace is null
+                        ? null
+                        : GetQualifiedNamespacePath(@namespace));
                 if(scope.ToLower() == "global")
                     _symbolTable.TryAdd(key, declaration);
                 else if(symbolTable != null)
@@ -69,7 +74,9 @@ public class ReferenceResolver
     private void IndexNamespace(Language language, 
         NamespaceBlueprint namespaceBlueprint)
     {   
-        var key = new SymbolKey(namespaceBlueprint.Name, language);
+        var key = new SymbolKey(
+            GetQualifiedNamespacePath(namespaceBlueprint),
+            language);
         _symbolTable.TryAdd(key, namespaceBlueprint);
         
         foreach (var declaration in namespaceBlueprint.Declarations)
@@ -643,7 +650,7 @@ public class ReferenceResolver
 
         return new[] { parentNamespace }
             .Concat(GetParentNamespaces([parentNamespace]))
-            .Select(namespaceBlueprint => namespaceBlueprint.Name)
+            .Select(GetQualifiedNamespacePath)
             .Distinct();
     }
 
@@ -802,13 +809,30 @@ public class ReferenceResolver
             return;
         }
 
+        if (namedReference.Name.Contains('.'))
+        {
+            CompoundTypeBlueprint? qualifiedType =
+                ResolveQualifiedType(namedReference.Name);
+            if (qualifiedType is not null)
+            {
+                namedReference.ResolvedType = qualifiedType;
+                return;
+            }
+
+            Console.WriteLine(
+                $"Warning: Unable to resolve qualified type '{namedReference.Name}'.");
+            return;
+        }
+
         NamespaceBlueprint? parentNamespace = GetParentNamespace(blueprint);
         
         // Attempt to resolve the reference in the local symbol table first.
         var result = localTable.ResolveReference(
             namedReference.Name,
             type,
-            parentNamespace != null ? new[] { parentNamespace.Name } : null);
+            parentNamespace != null
+                ? new[] { GetQualifiedNamespacePath(parentNamespace) }
+                : null);
 
         if(result == null)
         {
@@ -820,7 +844,7 @@ public class ReferenceResolver
 
                 var namespaces = currentNamespaceList
                     .Concat(parentNamespaces)
-                    .Select(ns => ns.Name)
+                    .Select(GetQualifiedNamespacePath)
                     .ToArray();
 
                 result = _symbolTable.ResolveReference(
@@ -851,6 +875,61 @@ public class ReferenceResolver
         {
             Console.WriteLine($"Warning: Unable to resolve reference '{namedReference.Name}' in type '{type}'.");
         }
+    }
+
+    private CompoundTypeBlueprint? ResolveQualifiedType(string qualifiedName)
+    {
+        string[] nameParts = qualifiedName.Split(
+            '.',
+            StringSplitOptions.RemoveEmptyEntries);
+        if (nameParts.Length < 2)
+        {
+            return null;
+        }
+
+        string typeName = nameParts[^1];
+        string namespaceName = string.Join('.', nameParts, 0, nameParts.Length - 1);
+
+        return _symbolTable.Values
+            .OfType<CompoundTypeBlueprint>()
+            .FirstOrDefault(candidate =>
+                candidate.Name == typeName &&
+                GetQualifiedNamespaceName(candidate) == namespaceName);
+    }
+
+    private static string GetQualifiedNamespaceName(Blueprint blueprint)
+    {
+        var namespaceNames = new Stack<string>();
+        Blueprint? current = blueprint.Parent;
+        while (current is not null)
+        {
+            if (current is NamespaceBlueprint namespaceBlueprint)
+            {
+                namespaceNames.Push(namespaceBlueprint.Name);
+            }
+
+            current = current.Parent;
+        }
+
+        return string.Join('.', namespaceNames);
+    }
+
+    private static string GetQualifiedNamespacePath(
+        NamespaceBlueprint namespaceBlueprint)
+    {
+        var namespaceNames = new Stack<string>();
+        Blueprint? current = namespaceBlueprint;
+        while (current is not null)
+        {
+            if (current is NamespaceBlueprint currentNamespace)
+            {
+                namespaceNames.Push(currentNamespace.Name);
+            }
+
+            current = current.Parent;
+        }
+
+        return string.Join('.', namespaceNames);
     }
 
     private Blueprint? ResolveImport(string name,
