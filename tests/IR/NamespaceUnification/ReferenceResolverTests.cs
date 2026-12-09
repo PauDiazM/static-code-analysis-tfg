@@ -94,6 +94,24 @@ public class ReferenceResolverTests
     }
 
     [Fact]
+    public void Resolve_BindsImportToNamespaceDeclaration()
+    {
+        FileBlueprint contractsFile = new("Contracts.cs", Language.CSharp);
+        NamespaceBlueprint contractsNamespace = new("Contracts");
+        contractsFile.AddDeclaration(contractsNamespace);
+
+        FileBlueprint implementationFile = new("Service.cs", Language.CSharp);
+        ImportBlueprint import = new("Contracts");
+        implementationFile.AddImport(import);
+
+        PostProcessor postProcessor = new();
+        postProcessor.Process([contractsFile, implementationFile]);
+        new ReferenceResolver().Resolve([contractsFile, implementationFile]);
+
+        Assert.Same(contractsNamespace, import.Declaration);
+    }
+
+    [Fact]
     public void Resolve_FillsImplementedInterfaceReferenceFromParentNamespace()
     {
         FileBlueprint file = new("Service.cs", Language.CSharp);

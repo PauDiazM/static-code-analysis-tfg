@@ -65,7 +65,10 @@ public class ReferenceResolver
 
     private void IndexNamespace(Language language, 
         NamespaceBlueprint namespaceBlueprint)
-    {
+    {   
+        var key = new SymbolKey(namespaceBlueprint.Name, language);
+        _symbolTable.TryAdd(key, namespaceBlueprint);
+        
         foreach (var declaration in namespaceBlueprint.Declarations)
         {
             IndexDeclaration(language, declaration, "GLOBAL", namespaceBlueprint);
@@ -132,7 +135,7 @@ public class ReferenceResolver
                 ResolveCallableBlueprint(callableBlueprint, localTable);
                 break;
             case ImportBlueprint importBlueprint:
-                ResolveImportBlueprint(importBlueprint, localTable);
+                ResolveImportBlueprint(importBlueprint);
                 break;
         }
     }
@@ -174,10 +177,9 @@ public class ReferenceResolver
     }
 
     private void ResolveImportBlueprint(
-        ImportBlueprint blueprint,
-        SymbolTable localTable)
+        ImportBlueprint blueprint)
     {
-        ResolveImport(blueprint.ImportedName, typeof(NamespaceBlueprint));
+        blueprint.Declaration = ResolveImport(blueprint.ImportedName, typeof(NamespaceBlueprint));
     }
 
     private void ResolveReference(TypeReference reference, 
