@@ -161,6 +161,61 @@ public class ReferenceResolverTests
     }
 
     [Fact]
+    public void Resolve_ResolvesCatchExceptionTypesInNamespaceAndImportedNamespace()
+    {
+        FileBlueprint contractsFile = new("ExternalExceptions.cs", Language.CSharp);
+        NamespaceBlueprint contractsNamespace = new("Contracts");
+        CompoundTypeBlueprint importedExceptionType = new(
+            "ExternalException",
+            CompoundTypeKind.Class);
+        contractsNamespace.AddDeclaration(importedExceptionType);
+        contractsFile.AddDeclaration(contractsNamespace);
+
+        FileBlueprint file = new("TryCatch.cs", Language.CSharp);
+        file.AddImport(new ImportBlueprint("Contracts"));
+        NamespaceBlueprint applicationNamespace = new("Application");
+        CompoundTypeBlueprint localExceptionType = new(
+            "LocalException",
+            CompoundTypeKind.Class);
+        NamedTypeReference localExceptionReference =
+            new("LocalException");
+        NamedTypeReference importedExceptionReference =
+            new("ExternalException");
+        TryStatementBlueprint tryStatement = new(new BlockStatementBlueprint());
+        tryStatement.AddCatch(new CatchClauseBlueprint
+        {
+            ExceptionType = localExceptionReference
+        });
+        tryStatement.AddCatch(new CatchClauseBlueprint
+        {
+            ExceptionType = importedExceptionReference
+        });
+
+        CompoundTypeBlueprint ownerType = new(
+            "Owner",
+            CompoundTypeKind.Class);
+        BlockStatementBlueprint methodBody = new();
+        methodBody.AddStatement(tryStatement);
+        MethodBlueprint method = new(
+            "Run",
+            ownerType.Id,
+            new NamedTypeReference("void"))
+        {
+            Body = methodBody
+        };
+        ownerType.AddMethod(method);
+        applicationNamespace.AddDeclaration(localExceptionType);
+        applicationNamespace.AddDeclaration(ownerType);
+        file.AddDeclaration(applicationNamespace);
+
+        new PostProcessor().Process([contractsFile, file]);
+        new ReferenceResolver().Resolve([contractsFile, file]);
+
+        Assert.Same(localExceptionType, localExceptionReference.ResolvedType);
+        Assert.Same(importedExceptionType, importedExceptionReference.ResolvedType);
+    }
+
+    [Fact]
     public void Resolve_BindsIdentifierMemberInvocationAndConstructorExpressions()
     {
         FileBlueprint file = new("Expressions.cs", Language.CSharp);

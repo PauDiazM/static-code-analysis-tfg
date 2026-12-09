@@ -163,6 +163,9 @@ public class ReferenceResolver
             case CallableBlueprint callableBlueprint:
                 ResolveCallableBlueprint(callableBlueprint, localTable);
                 break;
+            case TryStatementBlueprint tryStatementBlueprint:
+                ResolveTryStatementBlueprint(tryStatementBlueprint, localTable);
+                break;
             case ImportBlueprint importBlueprint:
                 ResolveImportBlueprint(importBlueprint);
                 break;
@@ -206,6 +209,23 @@ public class ReferenceResolver
         SymbolTable localTable)
     {
         ResolveReference(blueprint.ReturnType, localTable, typeof(CompoundTypeBlueprint), blueprint);
+    }
+
+    private void ResolveTryStatementBlueprint(
+        TryStatementBlueprint blueprint,
+        SymbolTable localTable)
+    {
+        foreach (CatchClauseBlueprint catchClause in blueprint.Catches)
+        {
+            if (catchClause.ExceptionType is not null)
+            {
+                ResolveReference(
+                    catchClause.ExceptionType,
+                    localTable,
+                    typeof(CompoundTypeBlueprint),
+                    blueprint);
+            }
+        }
     }
 
     private void ResolveImportBlueprint(
