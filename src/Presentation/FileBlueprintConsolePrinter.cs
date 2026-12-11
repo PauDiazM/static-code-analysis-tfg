@@ -41,7 +41,7 @@ public class FileBlueprintConsolePrinter
         if(file.UnsupportedElements.Count > 0)
         {
             AppendLine(builder, 0, "\n=== Unsupported elements ===");
-            foreach (ParsedElement element in file.UnsupportedElements)
+            foreach (UnknownElement element in file.UnsupportedElements)
             {
                 AppendLine(
                     builder,
@@ -49,9 +49,10 @@ public class FileBlueprintConsolePrinter
                     $"{FormatLabelValue("Element", element.Kind.ToString())}" +
                     GetLocationInfo(element.Location));
 
-                if (!string.IsNullOrWhiteSpace(element.Text))
+                if (!string.IsNullOrWhiteSpace(element.Content))
                 {
-                    AppendLine(builder, 2, FormatLabelValue("Text", element.Text));
+                    AppendLine(builder, 2, FormatLabelValue("Node Type", element.NodeKind));
+                    AppendLine(builder, 2, FormatLabelValue("Text", element.Content));
                 }
             }
         } 

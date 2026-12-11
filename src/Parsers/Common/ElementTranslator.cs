@@ -30,6 +30,7 @@ public class ElementTranslator : IElementTranslator
                 or ElementKind.DoWhile => new LoopElement(kind),
             ElementKind.GenericName => new GenericNameElement(),
             ElementKind.CompilationUnit => new CompilationUnitElement(),
+            ElementKind.Unknown => new UnknownElement(kind),
             _ => new ParsedElement(kind)
         };
     }

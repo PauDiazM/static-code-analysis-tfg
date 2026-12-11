@@ -8,7 +8,7 @@ public class FileBlueprint : Blueprint
     private readonly List<ImportBlueprint> _imports = [];
     private readonly List<Blueprint> _declarations = [];
 
-    private readonly List<ParsedElement> _unsupportedElements = [];
+    private readonly List<UnknownElement> _unsupportedElements = [];
 
     public FileBlueprint(
         string filePath,
@@ -31,7 +31,7 @@ public class FileBlueprint : Blueprint
 
     public IEnumerable<NamespaceBlueprint> Namespaces => Declarations.OfType<NamespaceBlueprint>();
 
-    public IReadOnlyList<ParsedElement> UnsupportedElements => _unsupportedElements.AsReadOnly();
+    public IReadOnlyList<UnknownElement> UnsupportedElements => _unsupportedElements.AsReadOnly();
 
     public override IEnumerable<Blueprint> GetChildren()
     {
@@ -71,7 +71,7 @@ public class FileBlueprint : Blueprint
         }
     }
 
-    public void AddUnsupportedElement(ParsedElement element) =>
+    public void AddUnsupportedElement(UnknownElement element) =>
         _unsupportedElements.Add(element);
 
     private static void AddUnique<T>(List<T> items, T item, string parameterName)

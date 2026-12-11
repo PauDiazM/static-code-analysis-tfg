@@ -7,12 +7,14 @@ using IR.Blueprints.Organization;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
 
-string examplesDirectory = Path.GetFullPath(
+/* string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));
 
 List<string> filepaths = Directory
     .GetFiles(examplesDirectory, "*.cs", SearchOption.AllDirectories)
-    .ToList();
+    .ToList(); */
+
+List<string> filepaths = ["/home/paudiaz/Documents/repos/static-code-analysis-tfg/src/Program.cs"];
 
 if (filepaths.Count == 0)
 {
@@ -85,7 +87,7 @@ foreach (FileBlueprint file in files)
     new FileBlueprintConsolePrinter().Print(file);
 }
 
-DependencyAnalysisResult analysis = new DependencyGraphBuilder()
+/* DependencyAnalysisResult analysis = new DependencyGraphBuilder()
     .BuildDependencyAnalysis(files);
 string graphPath = Path.GetFullPath(
     Path.Combine(examplesDirectory, "..", "..", "dependency-graph.md"));
@@ -94,4 +96,4 @@ File.WriteAllText(
     new DependencyGraphMermaidExporter().Export(analysis));
 
 Console.WriteLine($"\nDependency graphs exported to: {graphPath}");
-Console.WriteLine("Open the Markdown preview to view the diagrams.");
+Console.WriteLine("Open the Markdown preview to view the diagrams."); */

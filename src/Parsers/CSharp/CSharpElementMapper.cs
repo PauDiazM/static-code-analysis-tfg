@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Factories.Languages;
 using Source;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Parsers.Roslyn;
 
@@ -324,6 +325,11 @@ internal sealed class CSharpElementMapper
             case CompilationUnitElement compilationUnit:
                 compilationUnit.Filepath = syntaxNode.SyntaxTree.FilePath;
                 compilationUnit.Language = Language.CSharp;
+                break;
+
+            case UnknownElement unknownElement:
+                unknownElement.Content = syntaxNode.ToFullString();
+                unknownElement.NodeKind = syntaxNode.Kind().ToString();
                 break;
         }
     }

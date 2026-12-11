@@ -92,7 +92,16 @@ public class ParsedResultTranslator
 
                     if (declaration is null)
                     {
-                        file.AddUnsupportedElement(child);
+                        if(child is UnknownElement unknownElement)
+                        {
+                            file.AddUnsupportedElement(unknownElement);
+                        } 
+                        else
+                        {
+                            throw new ArgumentException(
+                               $"Declaration cannot be null for a known parsed element. Kind: {child.Kind}"
+                            );
+                        }   
                     }
                     else
                     {
