@@ -1,3 +1,4 @@
+using IR.Blueprints;
 using IR.Blueprints.Organization;
 using Parsers;
 using Translation.Helpers;
@@ -87,7 +88,16 @@ public class ParsedResultTranslator
                     break;
 
                 default:
-                    file.AddDeclaration(_declarationMapper.Map(child));
+                    Blueprint? declaration = _declarationMapper.Map(child, file);
+
+                    if (declaration is null)
+                    {
+                        file.AddUnsupportedElement(child);
+                    }
+                    else
+                    {
+                        file.AddDeclaration(declaration);
+                    }
                     break;
             }
         }

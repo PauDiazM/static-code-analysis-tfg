@@ -1,5 +1,5 @@
-using IR.Blueprints;
 using Factories.Languages;
+using Parsers;
 
 namespace IR.Blueprints.Organization;
 
@@ -7,6 +7,8 @@ public class FileBlueprint : Blueprint
 {
     private readonly List<ImportBlueprint> _imports = [];
     private readonly List<Blueprint> _declarations = [];
+
+    private readonly List<ParsedElement> _unsupportedElements = [];
 
     public FileBlueprint(
         string filePath,
@@ -28,6 +30,8 @@ public class FileBlueprint : Blueprint
     public IReadOnlyList<Blueprint> Declarations => _declarations.AsReadOnly();
 
     public IEnumerable<NamespaceBlueprint> Namespaces => Declarations.OfType<NamespaceBlueprint>();
+
+    public IReadOnlyList<ParsedElement> UnsupportedElements => _unsupportedElements.AsReadOnly();
 
     public override IEnumerable<Blueprint> GetChildren()
     {
@@ -66,6 +70,9 @@ public class FileBlueprint : Blueprint
                 nameof(declaration));
         }
     }
+
+    public void AddUnsupportedElement(ParsedElement element) =>
+        _unsupportedElements.Add(element);
 
     private static void AddUnique<T>(List<T> items, T item, string parameterName)
         where T : Blueprint

@@ -9,6 +9,8 @@ using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
 using IR.Blueprints.Location;
+using Parsers;
+using Source;
 
 namespace Presentation;
 
@@ -36,6 +38,23 @@ public class FileBlueprintConsolePrinter
             PrintDeclaration(declaration, file, builder, 1);
         }
 
+        if(file.UnsupportedElements.Count > 0)
+        {
+            AppendLine(builder, 0, "\n=== Unsupported elements ===");
+            foreach (ParsedElement element in file.UnsupportedElements)
+            {
+                AppendLine(
+                    builder,
+                    1,
+                    $"{FormatLabelValue("Element", element.Kind.ToString())}" +
+                    GetLocationInfo(element.Location));
+
+                if (!string.IsNullOrWhiteSpace(element.Text))
+                {
+                    AppendLine(builder, 2, FormatLabelValue("Text", element.Text));
+                }
+            }
+        } 
         Console.Write(builder.ToString());
     }
 
@@ -804,6 +823,13 @@ public class FileBlueprintConsolePrinter
             return string.Empty;
         }
 
+        return
+            $" | Lines: [{location.StartLine}...{location.EndLine}) " +
+            $"Columns: [{location.StartColumn}...{location.EndColumn})";
+    }
+
+    private static string GetLocationInfo(SourceLocation location)
+    {
         return
             $" | Lines: [{location.StartLine}...{location.EndLine}) " +
             $"Columns: [{location.StartColumn}...{location.EndColumn})";

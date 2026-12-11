@@ -20,8 +20,6 @@ public class DeclarationMapper
 
         _mappers = new()
         {
-            [ElementKind.Namespace] = MapNamespace,
-
             [ElementKind.Class] = _compoundTypeMapper.Map,
             [ElementKind.Struct] = _compoundTypeMapper.Map,
             [ElementKind.Interface] = _compoundTypeMapper.Map,
@@ -30,20 +28,28 @@ public class DeclarationMapper
         };
     }
 
-    public Blueprint Map(ParsedElement element)
+    public Blueprint? Map(
+        ParsedElement element,
+        FileBlueprint? file = null)
     {
         ArgumentNullException.ThrowIfNull(element);
 
+        if (element.Kind == ElementKind.Namespace)
+        {
+            return MapNamespace(element, file);
+        }
+
         if (!_mappers.TryGetValue(element.Kind, out var mapper))
         {
-            throw new NotSupportedException(
-                $"No mapper registered for declaration kind {element.Kind}.");
+            return null;
         }
 
         return mapper(element);
     }
 
-    private NamespaceBlueprint MapNamespace(ParsedElement element)
+    private NamespaceBlueprint MapNamespace(
+        ParsedElement element,
+        FileBlueprint? file)
     {
         NamespaceBlueprint namespaceBlueprint = _namespaceMapper.Map(element);
 
@@ -52,7 +58,16 @@ public class DeclarationMapper
             if (child.Kind == ElementKind.Identifier)
                 continue;
 
-            namespaceBlueprint.AddDeclaration(Map(child));
+            Blueprint? declaration = Map(child, file);
+
+            if (declaration is not null)
+            {
+                namespaceBlueprint.AddDeclaration(declaration);
+            }
+            else if (file is not null)
+            {
+                file.AddUnsupportedElement(child);
+            }
         }
 
         return namespaceBlueprint;
