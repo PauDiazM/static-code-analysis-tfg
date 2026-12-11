@@ -2,6 +2,7 @@
 using Parsers;
 using Presentation;
 using Translation;
+using CodeAnalysis.DependencyAnalysis.Graph;
 using IR.Blueprints.Organization;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
@@ -26,32 +27,71 @@ for (int i = 0; i < filepaths.Count; i++)
     Console.WriteLine($"{i} - {Path.GetFileName(filepaths[i])}");
 }
 
-Console.Write("Enter the number of the file you want to parse: ");
+Console.Write("Enter file indexes separated by commas, or 'all': ");
+string? selection = Console.ReadLine()?.Trim();
 
-if (!int.TryParse(Console.ReadLine(), out int choice) ||
-    choice < 0 ||
-    choice >= filepaths.Count)
+List<int> selectedIndexes = [];
+
+if (string.Equals(selection, "all", StringComparison.OrdinalIgnoreCase))
 {
-    Console.WriteLine("Invalid file selection.");
+    selectedIndexes.AddRange(Enumerable.Range(0, filepaths.Count));
+}
+else if (!string.IsNullOrWhiteSpace(selection))
+{
+    foreach (string token in selection.Split(','))
+    {
+        if (!int.TryParse(token.Trim(), out int index) ||
+            index < 0 ||
+            index >= filepaths.Count)
+        {
+            Console.WriteLine($"Invalid file index: '{token.Trim()}'.");
+            return;
+        }
+
+        if (!selectedIndexes.Contains(index))
+        {
+            selectedIndexes.Add(index);
+        }
+    }
+}
+
+if (selectedIndexes.Count == 0)
+{
+    Console.WriteLine("Select at least one valid file index.");
     return;
 }
 
-string filepath = filepaths[choice];
-
 ParserFactory factory = new();
-IParser parser = factory.Create(filepath);
-ParseResult result = parser.Parse();
+List<FileBlueprint> files = [];
 
-Console.WriteLine("\n=== PARSED RESULT ===");
-new ParseResultConsolePrinter().Print(result);
+foreach (int index in selectedIndexes)
+{
+    string filepath = filepaths[index];
+    ParseResult result = factory.Create(filepath).Parse();
 
-ParsedResultTranslator translator = new();
-FileBlueprint file = translator.Translate(result);
+    Console.WriteLine($"\n=== PARSED RESULT: {Path.GetFileName(filepath)} ===");
+    new ParseResultConsolePrinter().Print(result);
 
-new PostProcessor().Process([file]);
+    FileBlueprint file = new ParsedResultTranslator().Translate(result);
+    new PostProcessor().Process([file]);
+    files.Add(file);
+}
 
-ReferenceResolver resolver = new();
-resolver.Resolve(new List<FileBlueprint> { file });
+new ReferenceResolver().Resolve(files);
 
-Console.WriteLine("\n=== IR ===");
-new FileBlueprintConsolePrinter().Print(file);
+foreach (FileBlueprint file in files)
+{
+    Console.WriteLine($"\n=== IR: {file.FileName} ===");
+    new FileBlueprintConsolePrinter().Print(file);
+}
+
+DependencyAnalysisResult analysis = new DependencyGraphBuilder()
+    .BuildDependencyAnalysis(files);
+string graphPath = Path.GetFullPath(
+    Path.Combine(examplesDirectory, "..", "..", "dependency-graph.md"));
+File.WriteAllText(
+    graphPath,
+    new DependencyGraphMermaidExporter().Export(analysis));
+
+Console.WriteLine($"\nDependency graphs exported to: {graphPath}");
+Console.WriteLine("Open the Markdown preview to view the diagrams.");
