@@ -17,7 +17,7 @@ public class CSharpParser(string filepath) : IParser
         foreach (Diagnostic diagnostic in syntaxTree.GetDiagnostics())
         {
             if (!diagnostic.Location.IsInSource)
-                return null;
+                continue;
 
             FileLinePositionSpan lineSpan = diagnostic.Location.GetLineSpan();
             TextSpan span = diagnostic.Location.SourceSpan;
