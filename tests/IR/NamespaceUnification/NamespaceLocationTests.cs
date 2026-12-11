@@ -40,7 +40,8 @@ public class NamespaceLocationTests
             5));
         root.AddDeclaration(nested);
 
-        SourceLocation location = Assert.IsType<SourceLocation>(root.GetLocation(file));
+        SourceBlueprintLocation location =
+            Assert.IsType<SourceBlueprintLocation>(root.GetLocation(file));
 
         Assert.Equal(new SourceSpan(5, 19), location.Span);
         Assert.Equal(1, location.StartLine);
