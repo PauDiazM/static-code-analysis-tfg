@@ -44,6 +44,7 @@ public class StatementMapper
             ElementKind.If => MapConditional(element),
             ElementKind.For or ElementKind.ForEach or ElementKind.While
                 or ElementKind.DoWhile => MapLoop(element),
+            ElementKind.GlobalStatement => MapGlobalStatement(element),
             _ => throw new NotSupportedException(
                 $"No statement mapper is available for {element.Kind}.")
         };
@@ -144,6 +145,16 @@ public class StatementMapper
         {
             Expression = _expressionMapper.Map(expression)
         };
+    }
+
+    private StatementBlueprint MapGlobalStatement(ParsedElement element)
+    {
+        ParsedElement statement = GetSupportedStatements(element).FirstOrDefault()
+            ?? throw new ArgumentException(
+                "A global statement must contain a supported statement.",
+                nameof(element));
+
+        return Map(statement);
     }
 
     private ReturnStatementBlueprint MapReturn(ParsedElement element)

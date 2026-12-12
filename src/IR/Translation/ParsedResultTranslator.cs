@@ -1,5 +1,6 @@
 using IR.Blueprints;
 using IR.Blueprints.Organization;
+using IR.Blueprints.Statements;
 using Parsers;
 using Translation.Helpers;
 using Translation.Mappers;
@@ -10,6 +11,7 @@ public class ParsedResultTranslator
 {
     private readonly DeclarationMapper _declarationMapper;
     private readonly ImportMapper _importMapper;
+    private readonly StatementMapper _statementMapper;
 
     public ParsedResultTranslator()
     {
@@ -38,6 +40,7 @@ public class ParsedResultTranslator
             expressionMapper,
             localVariableMapper,
             typeReferenceMapper);
+        _statementMapper = statementMapper;
 
         ParameterMapper parameterMapper = new(typeReferenceMapper);
 
@@ -85,6 +88,10 @@ public class ParsedResultTranslator
                     break;
 
                 case ElementKind.Identifier:
+                    break;
+                
+                case ElementKind.GlobalStatement:
+                    file.AddGlobalStatement(_statementMapper.Map(child));
                     break;
 
                 default:

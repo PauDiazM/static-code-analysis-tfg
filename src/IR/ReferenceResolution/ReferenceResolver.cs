@@ -480,6 +480,34 @@ public class ReferenceResolver
                     }
                 }
             }
+            else if (parent is FileBlueprint file)
+            {
+                StatementBlueprint? currentStatement =
+                    current as StatementBlueprint;
+                int statementIndex = currentStatement is null
+                    ? file.GlobalStatements.Count
+                    : IndexOfGlobalStatement(file, currentStatement);
+
+                if (statementIndex < 0)
+                {
+                    throw new InvalidOperationException(
+                        "The global statement is missing from its parent file.");
+                }
+
+                for (int index = statementIndex - 1; index >= 0; index--)
+                {
+                    if (file.GlobalStatements[index]
+                        is VariableDeclarationStatementBlueprint variables)
+                    {
+                        LocalVariableBlueprint? match = variables.Variables
+                            .LastOrDefault(variable => variable.Name == identifier.Identifier);
+                        if (match is not null)
+                        {
+                            return match;
+                        }
+                    }
+                }
+            }
             else if (parent is CallableBlueprint callable)
             {
                 return callable.Parameters
@@ -490,6 +518,23 @@ public class ReferenceResolver
         }
 
         return null;
+    }
+
+    private static int IndexOfGlobalStatement(
+        FileBlueprint file,
+        StatementBlueprint statement)
+    {
+        for (int index = 0;
+             index < file.GlobalStatements.Count;
+             index++)
+        {
+            if (ReferenceEquals(file.GlobalStatements[index], statement))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static int IndexOfStatement(

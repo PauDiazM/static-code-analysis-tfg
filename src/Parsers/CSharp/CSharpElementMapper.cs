@@ -96,10 +96,12 @@ internal sealed class CSharpElementMapper
         [typeof(InitializerExpressionSyntax)] = ElementKind.Initializer,
         [typeof(ArrayCreationExpressionSyntax)] = ElementKind.ArrayCreation,
         [typeof(ImplicitArrayCreationExpressionSyntax)] = ElementKind.ImplicitArrayCreation,
+        [typeof(CollectionExpressionSyntax)] = ElementKind.CollectionExpression,
         [typeof(ArrowExpressionClauseSyntax)] = ElementKind.ArrowExpression,
         [typeof(EqualsValueClauseSyntax)] = ElementKind.EqualsValue,
         [typeof(AttributeSyntax)] = ElementKind.Attribute,
-        [typeof(AttributeListSyntax)] = ElementKind.AttributeList
+        [typeof(AttributeListSyntax)] = ElementKind.AttributeList,
+        [typeof(GlobalStatementSyntax)] = ElementKind.GlobalStatement,
     };
 
     private readonly ElementTranslator _elementTranslator = new();

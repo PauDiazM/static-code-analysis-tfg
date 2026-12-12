@@ -1,4 +1,5 @@
 using Factories.Languages;
+using IR.Blueprints.Statements;
 using Parsers;
 
 namespace IR.Blueprints.Organization;
@@ -7,6 +8,7 @@ public class FileBlueprint : Blueprint
 {
     private readonly List<ImportBlueprint> _imports = [];
     private readonly List<Blueprint> _declarations = [];
+    private readonly List<StatementBlueprint> _globalStatements = [];
 
     private readonly List<UnknownElement> _unsupportedElements = [];
 
@@ -28,6 +30,9 @@ public class FileBlueprint : Blueprint
     public IReadOnlyList<ImportBlueprint> Imports => _imports.AsReadOnly();
 
     public IReadOnlyList<Blueprint> Declarations => _declarations.AsReadOnly();
+
+    public IReadOnlyList<StatementBlueprint> GlobalStatements =>
+        _globalStatements.AsReadOnly();
 
     public IEnumerable<NamespaceBlueprint> Namespaces => Declarations.OfType<NamespaceBlueprint>();
 
@@ -52,12 +57,26 @@ public class FileBlueprint : Blueprint
                 yield return declaration;
             }
         }
+
+        foreach (StatementBlueprint statement in _globalStatements)
+        {
+            if (seen.Add(statement))
+            {
+                yield return statement;
+            }
+        }
     }
 
     public void AddImport(ImportBlueprint import) => AddUnique(_imports, import, nameof(import));
 
     public void AddDeclaration(Blueprint declaration) =>
     AddUnique(_declarations, declaration, nameof(declaration));
+
+    public void AddGlobalStatement(StatementBlueprint statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        _globalStatements.Add(statement);
+    }
 
     public void RemoveDeclaration(Blueprint declaration)
     {

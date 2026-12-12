@@ -47,6 +47,7 @@ public enum ElementKind
     Block,
     LocalDeclaration,
     ExpressionStatement,
+    GlobalStatement,
     Return,
     Throw,
     Break,
@@ -89,6 +90,7 @@ public enum ElementKind
     Initializer,
     ArrayCreation,
     ImplicitArrayCreation,
+    CollectionExpression,
 
     ArrowExpression,
     EqualsValue,

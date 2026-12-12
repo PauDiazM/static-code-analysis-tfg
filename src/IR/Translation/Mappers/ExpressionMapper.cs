@@ -23,6 +23,7 @@ public class ExpressionMapper
         ExpressionBlueprint blueprint = element.Kind switch
         {
             ElementKind.Identifier => MapIdentifier(element),
+            ElementKind.PredefinedType => new IdentifierExpressionBlueprint(element.Text),
             ElementKind.GenericName => new IdentifierExpressionBlueprint(
                 element is GenericNameElement genericName
                     ? genericName.BaseType
@@ -41,6 +42,7 @@ public class ExpressionMapper
             ElementKind.Initializer => MapArrayInitializer(element),
             ElementKind.ArrayCreation or ElementKind.ImplicitArrayCreation
                 => MapArrayCreation(element),
+            ElementKind.CollectionExpression => MapArrayInitializer(element),
             ElementKind.ConditionalExpression => MapConditionalExpression(element),
             ElementKind.Cast => MapCast(element),
             ElementKind.IsExpression => MapTypeCheck(element),
@@ -84,7 +86,8 @@ public class ExpressionMapper
             or ElementKind.InterpolatedString
             or ElementKind.ArrayCreation
             or ElementKind.ImplicitArrayCreation
-            or ElementKind.Initializer;
+            or ElementKind.Initializer
+            or ElementKind.CollectionExpression;
 
     private static IdentifierExpressionBlueprint MapIdentifier(ParsedElement element)
     {
@@ -145,6 +148,18 @@ public class ExpressionMapper
             throw new ArgumentException(
                 "An invocation must contain a target expression.",
                 nameof(element));
+        }
+
+        if (target.Kind == ElementKind.Unknown)
+        {
+            target = GetExpressionDescendants(target)
+                .FirstOrDefault(child => IsExpressionKind(child.Kind));
+            if (target is null)
+            {
+                throw new ArgumentException(
+                    "An invocation target must contain an expression.",
+                    nameof(element));
+            }
         }
 
         var invocation = new InvocationExpressionBlueprint
@@ -405,19 +420,47 @@ public class ExpressionMapper
         ParsedElement element)
     {
         var initializer = new ArrayInitializerExpressionBlueprint();
+        bool addedElement = false;
 
         foreach (ParsedElement child in element.Children)
         {
-            if (!IsExpressionKind(child.Kind))
+            if (IsExpressionKind(child.Kind))
             {
-                throw new NotSupportedException(
-                    $"Array initializers do not support elements of kind {child.Kind}.");
+                initializer.AddElement(Map(child));
+                addedElement = true;
+                continue;
             }
 
-            initializer.AddElement(Map(child));
+            foreach (ParsedElement descendant in GetExpressionDescendants(child))
+            {
+                if (IsExpressionKind(descendant.Kind))
+                {
+                    initializer.AddElement(Map(descendant));
+                    addedElement = true;
+                }
+            }
+        }
+
+        if (!addedElement && element.Children.Count > 0)
+        {
+            throw new NotSupportedException(
+                $"Array initializers do not support elements of kind {element.Children[0].Kind}.");
         }
 
         return initializer;
+    }
+
+    private static IEnumerable<ParsedElement> GetExpressionDescendants(
+        ParsedElement element)
+    {
+        foreach (ParsedElement child in element.Children)
+        {
+            yield return child;
+            foreach (ParsedElement descendant in GetExpressionDescendants(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     private InterpolatedStringExpressionBlueprint MapInterpolatedString(
@@ -460,7 +503,15 @@ public class ExpressionMapper
 
     private ExpressionBlueprint MapWrappedExpression(ParsedElement element)
     {
-        ParsedElement expression = GetExpressionChildren(element).SingleOrDefault()
+        List<ParsedElement> expressions = GetExpressionChildren(element);
+        if (expressions.Count == 0)
+        {
+            expressions = GetExpressionDescendants(element)
+                .Where(child => IsExpressionKind(child.Kind))
+                .ToList();
+        }
+
+        ParsedElement expression = expressions.SingleOrDefault()
             ?? throw new ArgumentException(
                 $"{element.Kind} must contain exactly one expression.",
                 nameof(element));

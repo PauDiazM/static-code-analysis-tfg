@@ -38,6 +38,12 @@ public class FileBlueprintConsolePrinter
             PrintDeclaration(declaration, file, builder, 1);
         }
 
+        foreach (StatementBlueprint statement in file.GlobalStatements)
+        {
+            AppendLine(builder, 1, "Global statement");
+            PrintStatement(statement, builder, 2);
+        }
+
         if(file.UnsupportedElements.Count > 0)
         {
             AppendLine(builder, 0, "\n=== Unsupported elements ===");

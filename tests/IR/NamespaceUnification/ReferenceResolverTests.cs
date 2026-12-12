@@ -525,4 +525,30 @@ public class ReferenceResolverTests
 
         Assert.Null(implementedInterface.ResolvedType);
     }
+
+    [Fact]
+    public void Resolve_BindsIdentifierToEarlierGlobalVariable()
+    {
+        FileBlueprint file = new("Globals.cs", Language.CSharp);
+
+        LocalVariableBlueprint device = new(
+            "device",
+            new NamedTypeReference("Device"));
+        VariableDeclarationStatementBlueprint declaration = new();
+        declaration.AddVariable(device);
+
+        IdentifierExpressionBlueprint reference = new("device");
+        ExpressionStatementBlueprint usage = new()
+        {
+            Expression = reference
+        };
+
+        file.AddGlobalStatement(declaration);
+        file.AddGlobalStatement(usage);
+
+        new PostProcessor().Process([file]);
+        new ReferenceResolver().Resolve([file]);
+
+        Assert.Same(device, reference.Declaration);
+    }
 }

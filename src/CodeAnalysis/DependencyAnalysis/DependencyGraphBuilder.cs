@@ -4,6 +4,7 @@ using IR.Blueprints.Expressions;
 using IR.Blueprints.Members;
 using IR.Blueprints.Organization;
 using IR.Blueprints.References;
+using IR.Blueprints.Statements;
 using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
 
@@ -125,13 +126,24 @@ public class DependencyGraphBuilder
     private void RecursivelyInitializeChildNodes(
         Blueprint blueprint,
         DependencyGraph graph,
-        Blueprint? dependencySource)
+        Blueprint? dependencySource,
+        bool includeGlobalStructure = false)
     {
         foreach(var child in blueprint.GetChildren())
         {
+            bool childIsGlobalStructure =
+                includeGlobalStructure ||
+                (blueprint is FileBlueprint &&
+                 ((FileBlueprint)blueprint).GlobalStatements
+                     .Contains(child, ReferenceEqualityComparer.Instance));
+
             Blueprint? childDependencySource = IsGraphNode(child)
                 ? child
                 : dependencySource;
+            if (childIsGlobalStructure && child is StatementBlueprint)
+            {
+                childDependencySource = child;
+            }
 
             switch(child)
             {
@@ -174,6 +186,12 @@ public class DependencyGraphBuilder
                 case PropertyBlueprint property:
                     AddNode(property, graph);
                     AddTypeDependency(childDependencySource, property.Type);
+                    break;
+                case StatementBlueprint statement:
+                    if (childIsGlobalStructure)
+                    {
+                        AddNode(statement, graph);
+                    }
                     break;
                 
                 // Save dependencies for future resolution
@@ -221,11 +239,19 @@ public class DependencyGraphBuilder
                     }
                     break;
                 case VariableBlueprint variable:
+                    if (childIsGlobalStructure)
+                    {
+                        AddNode(variable, graph);
+                    }
                     AddTypeDependency(dependencySource, variable.Type);
                     break;
             }
 
-            RecursivelyInitializeChildNodes(child, graph, childDependencySource);
+            RecursivelyInitializeChildNodes(
+                child,
+                graph,
+                childDependencySource,
+                childIsGlobalStructure);
         }
     }
 
