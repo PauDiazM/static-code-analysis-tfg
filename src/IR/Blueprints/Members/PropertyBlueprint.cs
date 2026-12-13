@@ -69,9 +69,9 @@ using IR.Blueprints;
         public void SetSetter(PropertyAccessorBlueprint setter)
         {
             ArgumentNullException.ThrowIfNull(setter);
-            if (setter.AccessorKind != PropertyAccessorKind.Set)
+            if (setter.AccessorKind is not (PropertyAccessorKind.Set or PropertyAccessorKind.Init))
             {
-                throw new ArgumentException("The setter accessor must have kind Set.", nameof(setter));
+                throw new ArgumentException("The setter accessor must have kind Set or Init.", nameof(setter));
             }
 
             Setter = setter;

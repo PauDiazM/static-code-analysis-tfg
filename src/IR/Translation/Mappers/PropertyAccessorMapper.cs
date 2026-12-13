@@ -18,6 +18,7 @@ public class PropertyAccessorMapper
         {
             "get" => PropertyAccessorKind.Get,
             "set" => PropertyAccessorKind.Set,
+            "init" => PropertyAccessorKind.Init,
 
             _ => throw new ArgumentOutOfRangeException(
                 nameof(element),

@@ -20,6 +20,10 @@ Parsers expose a shared `ParseResult` containing a `ParsedElement` tree and norm
 
 The C# parser uses Roslyn internally and maps its syntax tree to the common model. The console application currently prints that model as a development aid.
 
+## Intermediate Representation
+
+Property write accessors are exposed through `PropertyBlueprint.Setter`. Check their `AccessorKind` to distinguish `Set` from `Init`.
+
 ## Repository Structure
 
 ```text

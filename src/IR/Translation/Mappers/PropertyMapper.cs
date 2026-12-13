@@ -69,6 +69,7 @@ public class PropertyMapper
                     break;
 
                 case PropertyAccessorKind.Set:
+                case PropertyAccessorKind.Init:
                     property.SetSetter(accessorBlueprint);
                     break;
             }
