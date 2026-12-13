@@ -1,44 +1,89 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.Text;
+using Microsoft.Build.Locator;
 
 namespace Benchmarking;
 
 public static class RoslynBaseline
 {
-    public static void Export(
-        string outputDirectory,
+    public static async Task<RoslynProjectBaseline> LoadAsync(
+        string projectPath,
         IEnumerable<(string SourceFile, string RelativePath)> sourceFiles)
     {
         List<(string SourceFile, string RelativePath)> files = sourceFiles.ToList();
-
-        MetadataReference[] references = ((string?)AppContext.GetData(
-                "TRUSTED_PLATFORM_ASSEMBLIES"))
-            ?.Split(Path.PathSeparator)
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .ToArray() ?? [];
-
-        CSharpParseOptions parseOptions = new(LanguageVersion.Preview);
-        SyntaxTree[] syntaxTrees = files
-            .Select(file => CSharpSyntaxTree.ParseText(
-                File.ReadAllText(file.SourceFile),
-                parseOptions,
-                file.SourceFile))
-            .ToArray();
-
-        CSharpCompilation compilation = CSharpCompilation.Create(
-            "RoslynBenchmarkBaseline",
-            syntaxTrees,
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        foreach ((string sourceFile, string relativePath) in files)
+        if (!MSBuildLocator.IsRegistered)
         {
-            SyntaxTree syntaxTree = syntaxTrees.First(tree =>
-                Path.GetFullPath(tree.FilePath) == Path.GetFullPath(sourceFile));
-            SemanticModel semanticModel = compilation.GetSemanticModel(syntaxTree);
+            MSBuildLocator.RegisterDefaults();
+        }
+
+        using MSBuildWorkspace workspace = MSBuildWorkspace.Create();
+        Project project = await workspace.OpenProjectAsync(Path.GetFullPath(projectPath));
+        CSharpCompilation compilation = await project.GetCompilationAsync() as CSharpCompilation
+            ?? throw new InvalidOperationException("The selected project is not a C# compilation.");
+        foreach (WorkspaceDiagnostic diagnostic in workspace.Diagnostics)
+        {
+            Console.Error.WriteLine($"MSBuild workspace: {diagnostic.Message}");
+        }
+        if (workspace.Diagnostics.Any(diagnostic => diagnostic.Kind == WorkspaceDiagnosticKind.Failure))
+        {
+            throw new InvalidOperationException("Failed to load the project with MSBuild.");
+        }
+
+        Dictionary<string, SyntaxTree> syntaxTrees = compilation.SyntaxTrees
+            .Where(tree => !string.IsNullOrWhiteSpace(tree.FilePath))
+            .ToDictionary(tree => Path.GetFullPath(tree.FilePath), StringComparer.Ordinal);
+
+        foreach ((string sourceFile, _) in files)
+        {
+            if (!syntaxTrees.ContainsKey(Path.GetFullPath(sourceFile)))
+            {
+                throw new InvalidOperationException(
+                    $"Source file '{sourceFile}' is not included in project '{project.FilePath}'.");
+            }
+        }
+
+        return new RoslynProjectBaseline(compilation, syntaxTrees, files);
+    }
+}
+
+public sealed class RoslynProjectBaseline
+{
+    private readonly CSharpCompilation _compilation;
+    private readonly IReadOnlyDictionary<string, SyntaxTree> _syntaxTrees;
+    private readonly IReadOnlyList<(string SourceFile, string RelativePath)> _files;
+
+    internal RoslynProjectBaseline(
+        CSharpCompilation compilation,
+        IReadOnlyDictionary<string, SyntaxTree> syntaxTrees,
+        IReadOnlyList<(string SourceFile, string RelativePath)> files)
+    {
+        _compilation = compilation;
+        _syntaxTrees = syntaxTrees;
+        _files = files;
+    }
+
+    public void Export(string outputDirectory)
+    {
+        Diagnostic[] compilationDiagnostics = _compilation.GetDiagnostics().ToArray();
+        HashSet<SyntaxTree> exportedTrees = _files
+            .Select(file => _syntaxTrees[Path.GetFullPath(file.SourceFile)])
+            .ToHashSet();
+        string roslynDirectory = Path.Combine(outputDirectory, "roslyn");
+        Directory.CreateDirectory(roslynDirectory);
+        File.WriteAllText(
+            Path.Combine(roslynDirectory, "project-diagnostics.txt"),
+            string.Join('\n', compilationDiagnostics
+                .Where(diagnostic => diagnostic.Location.SourceTree is null
+                    || !exportedTrees.Contains(diagnostic.Location.SourceTree))
+                .Select(diagnostic => diagnostic.ToString())));
+
+        foreach ((string sourceFile, string relativePath) in _files)
+        {
+            SyntaxTree syntaxTree = _syntaxTrees[Path.GetFullPath(sourceFile)];
+            SemanticModel semanticModel = _compilation.GetSemanticModel(syntaxTree);
             CompilationUnitSyntax root = (CompilationUnitSyntax)syntaxTree.GetRoot();
 
             string relativeDirectory = relativePath.EndsWith(
@@ -109,7 +154,7 @@ public static class RoslynBaseline
                 "\n```\n");
 
             List<string> diagnostics = syntaxTree.GetDiagnostics()
-                .Concat(compilation.GetDiagnostics()
+                .Concat(compilationDiagnostics
                     .Where(diagnostic => diagnostic.Location.SourceTree == syntaxTree))
                 .DistinctBy(diagnostic => (
                     diagnostic.Id,

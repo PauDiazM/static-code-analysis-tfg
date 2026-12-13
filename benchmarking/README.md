@@ -1,12 +1,27 @@
 # Benchmarking
 
-Run the benchmark with one or more source directories:
+Run the benchmark with one or more source directories belonging to the same
+restored C# project:
 
 ```bash
 dotnet run --project benchmarking/Benchmarking.csproj -- \
-  /path/to/repository \
+  src \
+  --project src/src.csproj \
   --output benchmark-results
 ```
+
+The benchmark loads the selected `.csproj` with MSBuild to use its actual
+references, generated global usings, compiler options and project references.
+The installed .NET SDK and the project's restored dependencies are required.
+`--project` can be omitted when exactly one project is found in the source
+directories or their nearest project-containing ancestors. If project discovery
+is ambiguous, specify `--project` explicitly. Each selected `.cs` file must be
+included in that project; files excluded by project configuration cause an
+error. For multi-target projects, MSBuild selects the target framework loaded by
+the workspace.
+
+The output directory is replaced on each run. It must not overlap a source
+directory or contain the workspace or project file.
 
 Each source file gets a folder matching its relative path without the `.cs`
 extension. For example, `src/Models/User.cs` produces:
@@ -24,3 +39,6 @@ benchmark-results/roslyn/src/Models/User/
 ```
 
 The folders under `roslyn/` contain the baseline generated with Roslyn.
+`roslyn/project-diagnostics.txt` contains compilation diagnostics that are not
+associated with an exported source file, including diagnostics in generated
+files.

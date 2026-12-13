@@ -13,40 +13,64 @@ using Parsers;
 using Presentation;
 using Translation;
 
-if (args.Length == 0)
+List<string> sourceDirectories = [];
+string? projectPath = null;
+string? outputPath = null;
+for (int index = 0; index < args.Length; index++)
 {
-    Console.WriteLine("Usage: dotnet run --project benchmarking -- <source-directory> [<source-directory>...] [--output <directory>]");
-    return;
+    if (args[index] is "--project" or "--output")
+    {
+        string option = args[index];
+        if (++index >= args.Length || args[index].StartsWith("--", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Missing value for {option}.");
+        }
+
+        if (option == "--project")
+        {
+            if (projectPath is not null)
+                throw new ArgumentException("Specify only one project.");
+            projectPath = Path.GetFullPath(args[index]);
+        }
+        else
+        {
+            if (outputPath is not null)
+                throw new ArgumentException("Specify only one output directory.");
+            outputPath = Path.GetFullPath(args[index]);
+        }
+    }
+    else if (args[index].StartsWith("--", StringComparison.Ordinal))
+    {
+        throw new ArgumentException($"Unknown option: {args[index]}");
+    }
+    else
+    {
+        sourceDirectories.Add(Path.GetFullPath(args[index]));
+    }
 }
 
-int outputArgumentIndex = Array.FindIndex(args, value => value == "--output");
-string outputDirectory = outputArgumentIndex >= 0 &&
-                         outputArgumentIndex + 1 < args.Length
-    ? Path.GetFullPath(args[outputArgumentIndex + 1])
-    : Path.GetFullPath("benchmark-results");
+if (sourceDirectories.Count == 0)
+{
+    throw new ArgumentException(
+        "Usage: dotnet run --project benchmarking -- <source-directory> " +
+        "[<source-directory>...] [--project <project.csproj>] [--output <directory>]");
+}
+
+string outputDirectory = outputPath ?? Path.GetFullPath("benchmark-results");
 
 string workspaceDirectory = Path.TrimEndingDirectorySeparator(
     Path.GetFullPath(Directory.GetCurrentDirectory()));
 string cleanOutputDirectory = Path.TrimEndingDirectorySeparator(outputDirectory);
 
 if (cleanOutputDirectory == Path.GetPathRoot(cleanOutputDirectory) ||
-    cleanOutputDirectory == workspaceDirectory)
+    IsSameOrChild(workspaceDirectory, cleanOutputDirectory) ||
+    sourceDirectories.Any(directory =>
+        IsSameOrChild(directory, cleanOutputDirectory)
+        || IsSameOrChild(cleanOutputDirectory, directory)))
 {
-    Console.WriteLine("Refusing to clean the filesystem root or workspace directory.");
-    return;
+    throw new ArgumentException(
+        "The output directory must not contain the workspace or overlap a source directory.");
 }
-
-if (Directory.Exists(outputDirectory))
-{
-    Directory.Delete(outputDirectory, recursive: true);
-}
-
-List<string> sourceDirectories = args
-    .Take(outputArgumentIndex >= 0 ? outputArgumentIndex : args.Length)
-    .Select(Path.GetFullPath)
-    .ToList();
-
-Directory.CreateDirectory(outputDirectory);
 
 List<(string SourceFile, string RelativePath)> sourceFiles = sourceDirectories
     .SelectMany(directory => Directory
@@ -61,7 +85,21 @@ List<(string SourceFile, string RelativePath)> sourceFiles = sourceDirectories
     .DistinctBy(item => item.SourceFile, StringComparer.Ordinal)
     .ToList();
 
-Benchmarking.RoslynBaseline.Export(outputDirectory, sourceFiles);
+projectPath ??= FindProject(sourceDirectories);
+if (IsSameOrChild(projectPath, cleanOutputDirectory))
+{
+    throw new ArgumentException("The output directory must not contain the project file.");
+}
+Benchmarking.RoslynProjectBaseline baseline = await Benchmarking.RoslynBaseline.LoadAsync(
+    projectPath,
+    sourceFiles);
+
+if (Directory.Exists(outputDirectory))
+{
+    Directory.Delete(outputDirectory, recursive: true);
+}
+Directory.CreateDirectory(outputDirectory);
+baseline.Export(outputDirectory);
 
 ParserFactory parserFactory = new();
 List<FileBlueprint> files = [];
@@ -206,3 +244,49 @@ static string EscapeCsv(string value) =>
     value.Contains('\n')
         ? "\"" + value.Replace("\"", "\"\"") + "\""
         : value;
+
+static string FindProject(IEnumerable<string> sourceDirectories)
+{
+    var projects = new HashSet<string>(StringComparer.Ordinal);
+    foreach (string directory in sourceDirectories)
+    {
+        string[] nestedProjects = Directory.GetFiles(directory, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .ToArray();
+        if (nestedProjects.Length > 0)
+        {
+            projects.UnionWith(nestedProjects.Select(Path.GetFullPath));
+            continue;
+        }
+
+        DirectoryInfo? ancestor = Directory.GetParent(directory);
+        while (ancestor is not null)
+        {
+            string[] ancestorProjects = Directory.GetFiles(ancestor.FullName, "*.csproj");
+            if (ancestorProjects.Length > 0)
+            {
+                projects.UnionWith(ancestorProjects.Select(Path.GetFullPath));
+                break;
+            }
+            ancestor = ancestor.Parent;
+        }
+    }
+
+    return projects.Count == 1
+        ? projects.Single()
+        : throw new InvalidOperationException(
+            $"Expected one C# project, found {projects.Count}. Specify --project <project.csproj>.");
+}
+
+static bool IsSameOrChild(string path, string directory)
+{
+    string fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    string fullDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+    StringComparison comparison = OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
+
+    return string.Equals(fullPath, fullDirectory, comparison)
+        || fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, comparison);
+}
