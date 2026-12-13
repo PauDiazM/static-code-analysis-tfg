@@ -144,7 +144,7 @@ Pel que fa a les eines utilitzades, principalment s'ha treballat amb C\# i les s
 
 Finalment, també s'han utilitzat eines d'assistència basades en intel·ligència artificial, concretament ChatGPT i GitHub Copilot, com a suport durant el desenvolupament, especialment per resoldre dubtes tècnics, valorar alternatives de disseny i facilitar la implementació d'algunes parts del codi, a més de l'elaboració de tests.
 
- \subsection*{Incidències i dificultats}
+\subsection*{Incidències i dificultats}
 
 Durant aquesta nova etapa del desenvolupament han continuat sorgint diverses incidències i dificultats, principalment relacionades amb la traducció de les estructures sintàctiques a la representació intermèdia, la gestió de les referències entre elements i la preservació de la informació necessària per a les anàlisis posteriors.
 
@@ -173,3 +173,167 @@ Pel que fa a la visualització, s'ha implementat una primera exportació de graf
 D'altra banda, els tests generats i utilitzats durant el desenvolupament han estat especialment útils per detectar casos no suportats i obtenir una retroalimentació ràpida, però no constitueixen una avaluació independent i objectiva de l'eina. Alguns resultats poden haver depès de la interpretació prèvia del comportament que es volia implementar o poden no reflectir totes les construccions d'un projecte real. Aquesta limitació reforça la necessitat d'establir, per a l'avaluació final, casos de prova i resultats esperats definits amb criteris independents.
 
 En conjunt, aquestes dificultats han fet necessari revisar i ampliar alguns aspectes de l'arquitectura inicial, especialment pel que fa a la separació de responsabilitats, la identificació dels elements i la conservació de la informació d'origen. Tot i que aquestes modificacions han incrementat la complexitat de la implementació de la representació intermèdia, també han permès establir una base més adequada per a les següents fases del projecte, en què es desenvoluparan els diferents mecanismes d'anàlisi sobre les estructures generades.
+
+\subsection*{Tests i resultats}
+
+S'ha avaluat el codi de producció de tres casos: el directori \texttt{src} d'aquest projecte, Hashids.net~\cite{hashids_net_repo} i MediatR~\cite{mediatr_repo}, sense incloure'n els tests ni els exemples. Les revisions són, respectivament, \texttt{aad9364}, \texttt{db0236c} i \texttt{1fad4c7}. S'ha utilitzat el SDK .NET 10.0.404; MSBuild ha seleccionat \texttt{net10.0} per al projecte propi i \texttt{netstandard2.0} per als projectes externs. No s'han avaluat les altres configuracions ni frameworks.
+
+Roslyn ha carregat els fitxers de projecte amb \texttt{MSBuildWorkspace}, les dependències restaurades i les opcions de compilació corresponents. Les quatre compilacions carregades no han produït errors ni avisos. MediatR s'ha avaluat en dues execucions independents, una per al projecte principal i una per a \texttt{MediatR.Contracts}; els resultats de les taules són la suma de totes dues, no els d'un graf conjunt.
+
+L'eina ha traduït sense excepció 121 de 121 fitxers del projecte propi, 6 de 6 de Hashids i 44 de 44 de MediatR. Això no implica que tot el contingut s'hagi traduït: s'han registrat, respectivament, 306, 35 i 325 elements no suportats. Aquests registres no inclouen necessàriament totes les construccions que hi ha dins d'un element no suportat.
+
+\subsubsection*{Metodologia de comparació d'elements}
+
+Davant la manca d'una eina de test adequada per a un conjunt gran de fitxers, s'ha utilitzat GitHub Copilot per desenvolupar un programa auxiliar i ajudar a executar les proves i analitzar-ne els resultats.
+
+El programa compara individualment els nodes seleccionats de Roslyn amb els blueprints en memòria, segons la categoria, el fitxer i la ubicació; en les declaracions i variables també comprova el nom. Es normalitzen alguns embolcalls sintàctics i cada element només es pot aparellar una vegada. Els marcadors no suportats no compten com a encerts, i els elements que contenen poden comptar com a no detectats.
+
+S'hi inclouen declaracions, paràmetres, variables i construccions interiors com invocacions, lambda, literals, operadors, condicionals i bucles. S'exclouen contenidors com els blocs i les llistes d'arguments, però es compten per separat les construccions significatives que contenen. La selecció no cobreix totes les construccions ni totes les referències del llenguatge.
+
+Un vertader positiu (VP) és una coincidència; un fals positiu (FP), un blueprint sense coincidència; i un fals negatiu (FN), un element de Roslyn no detectat. La precisió és $VP/(VP+FP)$, el \textit{recall} és $VP/(VP+FN)$ i l'F1 combina ambdues mesures. No es calcula l'\textit{accuracy}, perquè no s'ha definit un conjunt de vertaders negatius. En les mètriques globals, Roslyn és la referència.
+
+\begin{table}[H]
+    \centering
+    \caption{Elements seleccionats de Roslyn i blueprints comparats}
+    \label{tab:benchmark-roslyn}
+    \begin{tabularx}{\textwidth}{X r r r}
+        \hline
+        \textbf{Projecte} & \textbf{Roslyn} & \textbf{Blueprints} & \textbf{Coincidències} \\
+        \hline
+        Projecte propi & 8.447 & 7.163 & 7.163 \\
+        Hashids.net & 1.114 & 1.026 & 1.010 \\
+        MediatR & 3.434 & 2.590 & 2.590 \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+Roslyn proporciona els elements de referència ($VP+FN$); els blueprints són els elements produïts per l'eina ($VP+FP$).
+
+\begin{table}[H]
+    \centering
+    \caption{Coincidència estructural dels elements seleccionats}
+    \label{tab:benchmark-metrics}
+    \begin{tabularx}{\textwidth}{X r r r r r r}
+        \hline
+        \textbf{Projecte} & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{Precisió} & \textbf{Recall} & \textbf{F1} \\
+        \hline
+        Projecte propi & 7.163 & 0 & 1.284 & 100,00\% & 84,80\% & 91,77\% \\
+        Hashids.net & 1.010 & 16 & 104 & 98,44\% & 90,66\% & 94,39\% \\
+        MediatR & 2.590 & 0 & 844 & 100,00\% & 75,42\% & 85,99\% \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+La taula següent mostra les mètriques de Roslyn sobre els mateixos fitxers i categories, prenent els seus propis resultats com a referència.
+
+\begin{table}[H]
+    \centering
+    \caption{Autocomparació de Roslyn sobre els elements seleccionats}
+    \label{tab:benchmark-roslyn-self}
+    \begin{tabularx}{\textwidth}{X r r r r r r}
+        \hline
+        \textbf{Projecte} & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{Precisió} & \textbf{Recall} & \textbf{F1} \\
+        \hline
+        Projecte propi & 8.447 & 0 & 0 & 100,00\% & 100,00\% & 100,00\% \\
+        Hashids.net & 1.114 & 0 & 0 & 100,00\% & 100,00\% & 100,00\% \\
+        MediatR & 3.434 & 0 & 0 & 100,00\% & 100,00\% & 100,00\% \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+El 100\% és conseqüència d'utilitzar Roslyn com a referència i no mesura la seva precisió real: caldria una referència independent per validar-la.
+
+Les taules següents mostren \textbf{VP/FP/FN} per categoria; un guió indica que no hi ha ni elements de referència ni prediccions. Els totals globals inclouen altres categories i assignen el mateix pes a cada element seleccionat.
+
+\begin{table}[H]
+    \centering
+    \caption{Declaracions i elements interns: VP/FP/FN}
+    \label{tab:benchmark-elements}
+    \begin{tabularx}{\textwidth}{X r r r}
+        \hline
+        \textbf{Categoria} & \textbf{Projecte propi} & \textbf{Hashids} & \textbf{MediatR} \\
+        \hline
+        Imports & 199/0/0 & 12/0/0 & 88/0/61 \\
+        Espais de noms & 120/0/0 & 6/0/0 & 43/0/0 \\
+        Tipus & 136/0/1 & 6/0/0 & 54/0/0 \\
+        Camps i membres d'enumeració & 274/0/0 & 16/0/0 & 43/0/0 \\
+        Mètodes & 309/0/0 & 46/0/0 & 152/0/0 \\
+        Constructors i destructors & 64/0/0 & 4/0/0 & 15/0/0 \\
+        Propietats & 212/0/0 & -- & 48/0/0 \\
+        Accessors \texttt{get}, \texttt{set} i \texttt{init} & 260/0/0 & -- & 66/0/0 \\
+        Paràmetres & 524/0/151 & 67/0/2 & 332/0/127 \\
+        Variables locals & 499/0/256 & 109/0/11 & 185/0/49 \\
+        Funcions locals & 0/0/1 & -- & 0/0/6 \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \caption{Expressions i sentències seleccionades: VP/FP/FN}
+    \label{tab:benchmark-internal-elements}
+    \begin{tabularx}{\textwidth}{X r r r}
+        \hline
+        \textbf{Categoria} & \textbf{Projecte propi} & \textbf{Hashids} & \textbf{MediatR} \\
+        \hline
+        Invocacions & 1.387/0/95 & 176/7/15 & 506/0/156 \\
+        Lambda & 0/0/122 & 0/0/4 & 0/0/111 \\
+        Cadenes interpolades & 102/0/7 & 2/0/0 & 23/0/12 \\
+        Literals & 631/0/284 & 148/4/22 & 213/0/88 \\
+        Creacions d'objectes & 317/0/20 & 13/0/2 & 95/0/34 \\
+        Creacions d'arrays & 3/0/1 & 15/0/0 & 1/0/4 \\
+        Identificadors de mida d'array & -- & 0/0/12 & -- \\
+        Expressions binàries & 427/0/71 & 127/0/4 & 177/0/69 \\
+        Assignacions & 223/0/136 & 59/0/2 & 57/0/16 \\
+        Expressions unàries & 68/0/9 & 24/0/4 & 57/0/13 \\
+        Conversions explícites & 6/0/2 & 9/0/2 & 13/0/13 \\
+        Condicionals \texttt{if} & 324/0/1 & 46/0/0 & 122/0/8 \\
+        Bucles & 194/0/1 & 15/0/2 & 56/0/5 \\
+        \texttt{switch} sentència i expressió & 50/0/1 & 2/0/0 & 4/0/0 \\
+        \texttt{throw} sentència i expressió & 157/0/0 & 8/0/0 & 32/0/13 \\
+        \texttt{yield return} i \texttt{yield break} & 0/0/91 & -- & 0/0/16 \\
+        \texttt{try} & 5/0/0 & -- & 9/0/2 \\
+        Accés a elements & 47/0/8 & 38/5/8 & 19/0/7 \\
+        Comprovacions de patró & 259/0/21 & 2/0/0 & 12/0/4 \\
+        \texttt{stackalloc} & -- & 0/0/14 & -- \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+Una coincidència és estructural i no garanteix que se n'hagi conservat tot el contingut. Per exemple, les dues cadenes interpolades de Hashids s'han reconegut, però la representació descarta el text literal. En canvi, la lambda \texttt{n => (long)n} i la conversió que conté compten com dos FN separats.
+
+Cal tenir en compte una diferència de configuració: Roslyn fa servir els símbols de preprocessament del projecte carregat, mentre que el parser de l'eina analitza el fitxer sense aquests símbols. En presència de compilació condicional, les branques actives poden ser diferents i provocar tant FN com FP; en particular, això afecta els resultats de Hashids. No s'han eliminat aquestes discrepàncies de les mètriques.
+
+\subsubsection*{Relacions i referències}
+
+Per a les crides s'han comparat parelles úniques de mètodes declarats en els fitxers de cada execució. Roslyn identifica 472 parelles al projecte propi, 38 a Hashids i 98 a MediatR. Com a referència, l'autocomparació de Roslyn dona una precisió, \textit{recall} i F1 del 100\% per construcció, sense validació independent. Els extrems s'identifiquen per ubicació, de manera que es distingeixen les sobrecàrregues. S'exclouen les crides amb origen en constructors, accessors, funcions locals o lambda, així com les destinacions externes i les invocacions que Roslyn no resol a un únic mètode.
+
+\begin{table}[H]
+    \centering
+    \caption{Relacions de crida entre mètodes interns, per parella única}
+    \label{tab:benchmark-call-metrics}
+    \begin{tabularx}{\textwidth}{X r r r r r r}
+        \hline
+        \textbf{Projecte} & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{Precisió} & \textbf{Recall} & \textbf{F1} \\
+        \hline
+        Projecte propi & 378 & 5 & 94 & 98,69\% & 80,08\% & 88,42\% \\
+        Hashids.net & 28 & 10 & 10 & 73,68\% & 73,68\% & 73,68\% \\
+        MediatR & 71 & 2 & 27 & 97,26\% & 72,45\% & 83,04\% \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+De tots els blueprints d'invocació accessibles, 785 de 1.387 al projecte propi, 140 de 183 a Hashids i 419 de 506 a MediatR no tenen \texttt{Callable} resolt. Aquestes xifres inclouen destinacions externes i construccions com \texttt{nameof}, de manera que no equivalen a les crides internes perdudes. Les mètriques de la taula tampoc no avaluen les altres relacions del graf ni les crides entre els dos projectes de MediatR.
+
+Com a diferència respecte de l'ús directe de Roslyn, l'eina proporciona una representació intermèdia dissenyada per desacoblar les anàlisis del llenguatge i genera grafs de dependències amb exportació a Mermaid. Roslyn ofereix les API necessàries per construir aquestes funcionalitats, però no aquesta sortida específica de manera directa. Actualment, l'eina només disposa d'un parser de C\# i el seu suport i resolució de referències són més limitats.
+
+\subsubsection*{Conclusions i expectatives}
+Tot i que els tests no són exhaustius, els resultats permeten obtenir una primera valoració de l'estat de l'eina i identificar-ne les principals limitacions.
+
+En primer lloc, es mostra el que s'esperava: hi ha moltes construccions no suportades i la manca d'un mecanisme de resolució d'ambigüitats provoca errors en algunes referències.
+
+En segon lloc, la precisió i el \textit{recall} superen en alguns casos el llindar del 85\% establert als objectius, però el \textit{recall} queda per sota en altres, especialment en les relacions de crida. A més, el reconeixement estructural no garanteix la correcció semàntica.
+
+Aquests resultats són bastant esperançadors, ja que encara no s'ha realitzat cap experiment exhaustiu per a detectar i posteriorment implementar casos no suportats.
+
+En conclusió, els passos següents seran ampliar el suport de construccions, millorar la resolució de referències i validar els resultats amb proves més exhaustives i una referència independent.
