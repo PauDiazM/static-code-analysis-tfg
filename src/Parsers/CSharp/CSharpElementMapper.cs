@@ -79,6 +79,10 @@ internal sealed class CSharpElementMapper
         [typeof(PostfixUnaryExpressionSyntax)] = ElementKind.PostfixUnaryExpression,
         [typeof(UnaryPatternSyntax)] = ElementKind.UnaryExpression,
         [typeof(ConditionalExpressionSyntax)] = ElementKind.ConditionalExpression,
+        [typeof(ThrowExpressionSyntax)] = ElementKind.ThrowExpression,
+        [typeof(SwitchExpressionSyntax)] = ElementKind.SwitchExpression,
+        [typeof(SwitchExpressionArmSyntax)] = ElementKind.SwitchExpressionArm,
+        [typeof(WhenClauseSyntax)] = ElementKind.WhenClause,
         [typeof(ObjectCreationExpressionSyntax)] = ElementKind.ObjectCreation,
         [typeof(ImplicitObjectCreationExpressionSyntax)] = ElementKind.ImplicitObjectCreation,
         [typeof(ElementAccessExpressionSyntax)] = ElementKind.ElementAccess,
@@ -115,7 +119,16 @@ internal sealed class CSharpElementMapper
 
         PopulateElementData(element, syntaxNode);
 
-        if (element is LoopElement loop
+        if (syntaxNode is SwitchExpressionArmSyntax switchArm)
+        {
+            element.Children.Add(MapSwitchPattern(switchArm.Pattern));
+            if (switchArm.WhenClause is not null)
+            {
+                element.Children.Add(Map(switchArm.WhenClause));
+            }
+            element.Children.Add(Map(switchArm.Expression));
+        }
+        else if (element is LoopElement loop
             && (syntaxNode is ForStatementSyntax
                 or ForEachStatementSyntax
                 or WhileStatementSyntax
@@ -135,6 +148,106 @@ internal sealed class CSharpElementMapper
 
         return element;
     }
+
+    private SwitchPatternElement MapSwitchPattern(PatternSyntax pattern)
+    {
+        var result = new SwitchPatternElement
+        {
+            Text = pattern.ToString(),
+            Location = CalculateElementLocation(pattern)
+        };
+        ParsedElement patternTree = Map(pattern);
+        result.Children.Add(patternTree);
+
+        foreach (SyntaxNode node in pattern.DescendantNodesAndSelf())
+        {
+            TypeSyntax? type = node switch
+            {
+                DeclarationPatternSyntax declaration => declaration.Type,
+                TypePatternSyntax typePattern => typePattern.Type,
+                RecursivePatternSyntax recursive => recursive.Type,
+                _ => null
+            };
+            if (type is not null && !type.IsVar)
+            {
+                ParsedElement? reference = FindPatternNode(patternTree, type);
+                if (reference is not null)
+                {
+                    result.AddTypeReference(reference);
+                }
+            }
+
+            ExpressionSyntax? expression = node switch
+            {
+                ConstantPatternSyntax constant => constant.Expression,
+                RelationalPatternSyntax relational => relational.Expression,
+                _ => null
+            };
+            if (expression is not null)
+            {
+                foreach (ExpressionSyntax reference in GetPatternExpressionReferences(expression))
+                {
+                    ParsedElement? parsedReference = FindPatternNode(patternTree, reference);
+                    if (parsedReference is not null)
+                    {
+                        result.AddExpressionReference(parsedReference);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static ParsedElement? FindPatternNode(ParsedElement root, SyntaxNode node)
+    {
+        ElementKind kind = NodeKinds.GetValueOrDefault(node.GetType(), ElementKind.Unknown);
+        if (root.Kind == kind
+            && root.Location.Span.StartOffset == node.SpanStart
+            && root.Location.Span.Length == node.Span.Length)
+        {
+            return root;
+        }
+
+        foreach (ParsedElement child in root.Children)
+        {
+            ParsedElement? match = FindPatternNode(child, node);
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<ExpressionSyntax> GetPatternExpressionReferences(SyntaxNode node)
+    {
+        if (node is MemberAccessExpressionSyntax member && IsSimplePatternReceiver(member.Expression))
+        {
+            yield return member;
+            yield break;
+        }
+
+        if (node is IdentifierNameSyntax identifier)
+        {
+            yield return identifier;
+            yield break;
+        }
+
+        foreach (SyntaxNode child in node.ChildNodes())
+        {
+            foreach (ExpressionSyntax reference in GetPatternExpressionReferences(child))
+            {
+                yield return reference;
+            }
+        }
+    }
+
+    private static bool IsSimplePatternReceiver(ExpressionSyntax expression) =>
+        expression is IdentifierNameSyntax or GenericNameSyntax or PredefinedTypeSyntax
+        || expression is MemberAccessExpressionSyntax member
+            && IsSimplePatternReceiver(member.Expression);
 
     private void PopulateLoopChildren(
         LoopElement loop,

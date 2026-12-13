@@ -46,6 +46,8 @@ public class ExpressionMapper
                 => MapArrayCreation(element),
             ElementKind.CollectionExpression => MapArrayInitializer(element),
             ElementKind.ConditionalExpression => MapConditionalExpression(element),
+            ElementKind.ThrowExpression => MapThrowExpression(element),
+            ElementKind.SwitchExpression => MapSwitchExpression(element),
             ElementKind.Cast => MapCast(element),
             ElementKind.IsExpression => MapTypeCheck(element),
             ElementKind.Await => MapAwait(element),
@@ -84,6 +86,8 @@ public class ExpressionMapper
             or ElementKind.ElementAccess
             or ElementKind.ParenthesizedExpression
             or ElementKind.ConditionalExpression
+            or ElementKind.ThrowExpression
+            or ElementKind.SwitchExpression
             or ElementKind.IsExpression
             or ElementKind.Cast
             or ElementKind.Await
@@ -321,6 +325,101 @@ public class ExpressionMapper
             Map(expressions[0]),
             Map(expressions[1]),
             Map(expressions[2]));
+    }
+
+    private ThrowExpressionBlueprint MapThrowExpression(ParsedElement element)
+    {
+        if (element.Children.Count != 1 || !IsExpressionKind(element.Children[0].Kind))
+        {
+            throw new ArgumentException(
+                "A throw expression must contain exactly one exception expression.",
+                nameof(element));
+        }
+
+        return new ThrowExpressionBlueprint(Map(element.Children[0]));
+    }
+
+    private SwitchExpressionBlueprint MapSwitchExpression(ParsedElement element)
+    {
+        if (element.Children.Count == 0 || !IsExpressionKind(element.Children[0].Kind))
+        {
+            throw new ArgumentException(
+                "A switch expression must contain an input expression.",
+                nameof(element));
+        }
+
+        var result = new SwitchExpressionBlueprint(Map(element.Children[0]));
+        foreach (ParsedElement arm in element.Children.Skip(1))
+        {
+            if (arm.Kind != ElementKind.SwitchExpressionArm
+                || arm.Children.Count is < 2 or > 3
+                || !IsExpressionKind(arm.Children[^1].Kind))
+            {
+                throw new ArgumentException("Invalid switch expression arm.", nameof(element));
+            }
+
+            ExpressionBlueprint? guard = null;
+            if (arm.Children.Count == 3)
+            {
+                ParsedElement whenClause = arm.Children[1];
+                if (whenClause.Kind != ElementKind.WhenClause
+                    || whenClause.Children.Count != 1
+                    || !IsExpressionKind(whenClause.Children[0].Kind))
+                {
+                    throw new ArgumentException("Invalid switch expression guard.", nameof(element));
+                }
+
+                guard = Map(whenClause.Children[0]);
+            }
+
+            var armBlueprint = new SwitchExpressionArmBlueprint(
+                arm.Children[0].Text,
+                guard,
+                Map(arm.Children[^1]));
+            MapperHelper.SetLocation(armBlueprint, arm);
+            if (arm.Children[0] is SwitchPatternElement pattern)
+            {
+                foreach (ParsedElement type in pattern.TypeReferences.Where(CanMapPatternType))
+                {
+                    armBlueprint.AddPatternType(_typeReferenceMapper.Map(type));
+                }
+
+                foreach (ParsedElement expression in pattern.ExpressionReferences)
+                {
+                    armBlueprint.AddPatternExpression(Map(expression));
+                }
+            }
+            result.AddArm(armBlueprint);
+        }
+
+        return result;
+    }
+
+    private static bool CanMapPatternType(ParsedElement type)
+    {
+        if (!TypeReferenceMapper.IsTypeElement(type.Kind))
+        {
+            return false;
+        }
+
+        if (type is GenericNameElement generic)
+        {
+            return generic.ArgumentTypes.All(CanMapPatternType);
+        }
+
+        if (type.Kind is ElementKind.ArrayType or ElementKind.NullableType)
+        {
+            ParsedElement? child = type.Children.FirstOrDefault(
+                child => TypeReferenceMapper.IsTypeElement(child.Kind));
+            return child is not null && CanMapPatternType(child);
+        }
+
+        if (type.Kind == ElementKind.QualifiedName)
+        {
+            return type.Children.OfType<GenericNameElement>().All(CanMapPatternType);
+        }
+
+        return true;
     }
 
     private CastExpressionBlueprint MapCast(ParsedElement element)

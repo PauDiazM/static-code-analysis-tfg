@@ -541,6 +541,8 @@ public class FileBlueprintConsolePrinter
             ArrayInitializerExpressionBlueprint => "Array initializer",
             InterpolatedStringExpressionBlueprint => "Interpolated string",
             ConditionalExpressionBlueprint => "Conditional expression",
+            ThrowExpressionBlueprint => "Throw expression",
+            SwitchExpressionBlueprint => "Switch expression",
             CastExpressionBlueprint cast =>
                 FormatLabelValue("Cast", FormatType(cast.TargetType)),
             TypeCheckExpressionBlueprint typeCheck =>
@@ -615,6 +617,30 @@ public class FileBlueprintConsolePrinter
                 PrintOptionalExpression("Condition", conditional.Condition, builder, indentation);
                 PrintOptionalExpression("When true", conditional.WhenTrue, builder, indentation);
                 PrintOptionalExpression("When false", conditional.WhenFalse, builder, indentation);
+                break;
+
+            case ThrowExpressionBlueprint throwExpression:
+                PrintOptionalExpression("Exception", throwExpression.Exception, builder, indentation);
+                break;
+
+            case SwitchExpressionBlueprint switchExpression:
+                PrintOptionalExpression("Input", switchExpression.Expression, builder, indentation);
+                foreach (SwitchExpressionArmBlueprint arm in switchExpression.Arms)
+                {
+                    AppendLine(builder, indentation + 1, FormatLabelValue("Pattern", arm.Pattern));
+                    foreach (TypeReference type in arm.PatternTypes)
+                    {
+                        AppendLine(builder, indentation + 2, "Pattern type");
+                        PrintTypeReference(type, builder, indentation + 3);
+                    }
+                    foreach (ExpressionBlueprint reference in arm.PatternExpressions)
+                    {
+                        AppendLine(builder, indentation + 2, "Pattern reference");
+                        PrintExpression(reference, builder, indentation + 3);
+                    }
+                    PrintOptionalExpression("Guard", arm.Guard, builder, indentation + 1);
+                    PrintOptionalExpression("Value", arm.Value, builder, indentation + 1);
+                }
                 break;
 
             case CastExpressionBlueprint cast:

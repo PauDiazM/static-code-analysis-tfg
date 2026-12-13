@@ -99,5 +99,11 @@ public enum ElementKind
 
     Interpolation,
     InterpolatedString,
-    InterpolatedText
+    InterpolatedText,
+
+    ThrowExpression,
+    SwitchExpression,
+    SwitchExpressionArm,
+    WhenClause,
+    SwitchPattern
 }

@@ -207,6 +207,12 @@ public class DependencyGraphBuilder
                     AddNode(property, graph);
                     AddTypeDependency(childDependencySource, property.Type);
                     break;
+                case SwitchExpressionArmBlueprint switchArm:
+                    foreach (TypeReference patternType in switchArm.PatternTypes)
+                    {
+                        AddTypeDependency(dependencySource, patternType);
+                    }
+                    break;
                 case StatementBlueprint statement:
                     if (childIsGlobalStructure)
                     {

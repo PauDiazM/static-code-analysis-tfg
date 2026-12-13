@@ -23,6 +23,7 @@ The C# parser uses Roslyn internally and maps its syntax tree to the common mode
 ## Intermediate Representation
 
 Property write accessors are exposed through `PropertyBlueprint.Setter`. Check their `AccessorKind` to distinguish `Set` from `Init`.
+Throw expressions preserve their exception expression. Switch expressions preserve their input, ordered arms, optional guards and results. Arm patterns retain their source text and expose type and constant-expression references for the existing resolver; pattern variable bindings and property-pattern members are not resolved.
 
 ## Repository Structure
 

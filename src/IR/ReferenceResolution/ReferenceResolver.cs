@@ -200,6 +200,12 @@ public class ReferenceResolver
             case TryStatementBlueprint tryStatementBlueprint:
                 ResolveTryStatementBlueprint(tryStatementBlueprint, localTable);
                 break;
+            case SwitchExpressionArmBlueprint switchArm:
+                foreach (TypeReference patternType in switchArm.PatternTypes)
+                {
+                    ResolveReference(patternType, localTable, typeof(CompoundTypeBlueprint), switchArm);
+                }
+                break;
             case ImportBlueprint importBlueprint:
                 ResolveImportBlueprint(importBlueprint);
                 break;

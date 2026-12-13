@@ -22,6 +22,7 @@ public class ElementTranslator : IElementTranslator
                 or ElementKind.PostfixUnaryExpression or ElementKind.UnaryExpression
                 or ElementKind.Assignment => new OperatorElement(kind),
             ElementKind.IsExpression => new IsExpressionElement(),
+            ElementKind.SwitchPattern => new SwitchPatternElement(),
             ElementKind.VariableDeclarator => new VariableElement(),
             ElementKind.Property => new PropertyElement(),
             ElementKind.Field => new DeclarationElement(kind),

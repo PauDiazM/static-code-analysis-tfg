@@ -59,6 +59,13 @@ Properties that do not apply should not be added as empty placeholders to the ba
 - An interpolated string contains `InterpolatedText` and `Interpolation` children in source order. An interpolation contains its expression and may contain additional syntax children.
 - A member access contains the receiver expression and the member-name node.
 - An argument contains its expression.
+- A `ThrowExpression` contains its exception expression.
+- A `SwitchExpression` contains its input expression followed by `SwitchExpressionArm` children.
+  Each arm contains a `SwitchPatternElement` (whose `Text` preserves the pattern), an optional
+  `WhenClause` containing its guard expression, and the result expression, in that order.
+  The pattern contains the original parsed pattern tree and exposes supported type and
+  expression references in `TypeReferences` and `ExpressionReferences`. These refer to
+  existing nodes in that tree, not additional copies.
 - Other constructs contain the meaningful child nodes in source order.
 
 If a parser encounters syntax it cannot classify, it should still preserve the source range, text, and any useful children using `ElementKind.Unknown`, rather than silently dropping that part of the tree.
