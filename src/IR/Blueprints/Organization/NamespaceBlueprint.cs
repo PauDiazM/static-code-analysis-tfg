@@ -6,6 +6,8 @@ namespace IR.Blueprints.Organization;
 public class NamespaceBlueprint : NamedBlueprint
 {
     private readonly List<Blueprint> _declarations = [];
+    private readonly Dictionary<Blueprint, FileBlueprint> _declarationFiles =
+        new(ReferenceEqualityComparer.Instance);
     
     private readonly List<SourceBlueprintLocation> _sourceLocations = [];
 
@@ -75,6 +77,34 @@ public class NamespaceBlueprint : NamedBlueprint
         }
 
         _declarations.Add(declaration);
+    }
+
+    public void SetDeclarationFile(Blueprint declaration, FileBlueprint file)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(file);
+
+        _declarationFiles[declaration] = file;
+    }
+
+    public bool DeclarationBelongsToFile(
+        Blueprint declaration,
+        FileBlueprint file)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(file);
+
+        return TryGetDeclarationFile(declaration, out FileBlueprint? owner) &&
+               ReferenceEquals(owner, file);
+    }
+
+    public bool TryGetDeclarationFile(
+        Blueprint declaration,
+        out FileBlueprint? file)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+
+        return _declarationFiles.TryGetValue(declaration, out file);
     }
 
     public void AddSourceLocation(SourceBlueprintLocation location)

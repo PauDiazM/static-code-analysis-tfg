@@ -118,7 +118,7 @@ public class DependencyGraphBuilder
     private DependencyGraph InitializeGraph(FileBlueprint file)
     {
         DependencyGraph graph = new DependencyGraph();
-        RecursivelyInitializeChildNodes(file, graph, null);
+        RecursivelyInitializeChildNodes(file, graph, null, false, file);
 
         return graph;
     }
@@ -127,10 +127,19 @@ public class DependencyGraphBuilder
         Blueprint blueprint,
         DependencyGraph graph,
         Blueprint? dependencySource,
-        bool includeGlobalStructure = false)
+        bool includeGlobalStructure = false,
+        FileBlueprint? ownerFile = null)
     {
         foreach(var child in blueprint.GetChildren())
         {
+            if (blueprint is NamespaceBlueprint namespaceBlueprint &&
+                ownerFile is not null &&
+                child is not NamespaceBlueprint &&
+                !DeclarationBelongsToFile(namespaceBlueprint, child, ownerFile))
+            {
+                continue;
+            }
+
             bool childIsGlobalStructure =
                 includeGlobalStructure ||
                 (blueprint is FileBlueprint &&
@@ -251,8 +260,41 @@ public class DependencyGraphBuilder
                 child,
                 graph,
                 childDependencySource,
-                childIsGlobalStructure);
+                childIsGlobalStructure,
+                ownerFile);
         }
+    }
+
+    private static bool DeclarationBelongsToFile(
+        NamespaceBlueprint namespaceBlueprint,
+        Blueprint declaration,
+        FileBlueprint file)
+    {
+        if (namespaceBlueprint.TryGetDeclarationFile(
+                declaration,
+                out FileBlueprint? declarationFile))
+        {
+            return ReferenceEquals(declarationFile, file);
+        }
+
+        if (namespaceBlueprint.Declarations.Contains(
+                declaration,
+                ReferenceEqualityComparer.Instance))
+        {
+            return namespaceBlueprint.SourceLocations.Any(location =>
+                ReferenceEquals(location.File, file) &&
+                location.Span == declaration.Location.Span);
+        }
+
+        if (namespaceBlueprint.SourceLocations.Count == 0)
+        {
+            return !ReferenceEquals(declaration.Location.File, null) &&
+                   ReferenceEquals(declaration.Location.File, file);
+        }
+
+        return namespaceBlueprint.SourceLocations.Any(location =>
+            ReferenceEquals(location.File, file) &&
+            location.Span == declaration.Location.Span);
     }
 
     private void AddNode(Blueprint blueprint, DependencyGraph graph)

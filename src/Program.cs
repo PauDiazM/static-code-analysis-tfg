@@ -75,10 +75,10 @@ foreach (int index in selectedIndexes)
     new ParseResultConsolePrinter().Print(result);
 
     FileBlueprint file = new ParsedResultTranslator().Translate(result);
-    new PostProcessor().Process([file]);
     files.Add(file);
 }
 
+new PostProcessor().Process(files);
 new ReferenceResolver().Resolve(files);
 
 foreach (FileBlueprint file in files)

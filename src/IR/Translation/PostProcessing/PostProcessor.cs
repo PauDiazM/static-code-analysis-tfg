@@ -91,10 +91,14 @@ public class PostProcessor
     {
         fileMap[namespaceBlueprint] = file;
 
-        foreach (var child in namespaceBlueprint.Declarations
-                     .OfType<NamespaceBlueprint>())
+        foreach (var declaration in namespaceBlueprint.Declarations)
         {
-            MapNamespaceTree(child, file, fileMap);
+            namespaceBlueprint.SetDeclarationFile(declaration, file);
+
+            if (declaration is NamespaceBlueprint childNamespace)
+            {
+                MapNamespaceTree(childNamespace, file, fileMap);
+            }
         }
     }
 
@@ -142,6 +146,9 @@ public class PostProcessor
                 else
                 {
                     unifiedNamespace.AddDeclaration(declaration);
+                    unifiedNamespace.SetDeclarationFile(
+                        declaration,
+                        fileMap[ns]);
                     unifiedNamespace.AddSourceLocation(
                         CreateSourceLocation(fileMap[ns], declaration));
                 }
