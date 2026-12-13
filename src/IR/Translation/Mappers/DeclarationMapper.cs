@@ -54,11 +54,11 @@ public class DeclarationMapper
         }
     }
 
-    private NamespaceBlueprint MapNamespace(
+    private PartialNamespaceBlueprint MapNamespace(
         ParsedElement element,
         FileBlueprint? file)
     {
-        NamespaceBlueprint namespaceBlueprint = _namespaceMapper.Map(element);
+        PartialNamespaceBlueprint namespaceBlueprint = _namespaceMapper.Map(element);
 
         foreach (ParsedElement child in element.Children)
         {

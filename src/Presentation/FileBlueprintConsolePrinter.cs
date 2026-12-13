@@ -96,13 +96,27 @@ public class FileBlueprintConsolePrinter
     {
         switch (declaration)
         {
-            case NamespaceBlueprint namespaceBlueprint:
+            case UnifiedNamespaceBlueprint unifiedNamespace:
                 AppendLine(
                     builder,
                     indentation,
-                    $"{FormatLabelValue("Namespace", namespaceBlueprint.Name)}" +
-                    GetLocationInfo(namespaceBlueprint.GetLocation(file)));
-                foreach (Blueprint child in namespaceBlueprint.Declarations)
+                    FormatLabelValue("Namespace", unifiedNamespace.Name));
+                foreach (PartialNamespaceBlueprint partial in unifiedNamespace.PartialNamespaces)
+                {
+                    foreach (Blueprint child in partial.Declarations)
+                    {
+                        PrintDeclaration(child, file, builder, indentation + 1);
+                    }
+                }
+                break;
+
+            case PartialNamespaceBlueprint partialNamespace:
+                AppendLine(
+                    builder,
+                    indentation,
+                    $"{FormatLabelValue("Namespace", partialNamespace.Name)}" +
+                    GetLocationInfo(partialNamespace));
+                foreach (Blueprint child in partialNamespace.Declarations)
                 {
                     PrintDeclaration(child, file, builder, indentation + 1);
                 }

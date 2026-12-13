@@ -19,7 +19,7 @@ public class ReferenceResolverTests
     public void Resolve_FillsImplementedInterfaceReferenceWithinNamespace()
     {
         FileBlueprint file = new("interfaces.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint interfaceType = new(
             "IService",
             CompoundTypeKind.Interface);
@@ -45,7 +45,7 @@ public class ReferenceResolverTests
     public void Resolve_FillsImplementedInterfaceReferenceAcrossFiles()
     {
         FileBlueprint interfaceFile = new("IService.cs", Language.CSharp);
-        NamespaceBlueprint interfaceNamespace = new("Application");
+        PartialNamespaceBlueprint interfaceNamespace = new("Application");
         CompoundTypeBlueprint interfaceType = new(
             "IService",
             CompoundTypeKind.Interface);
@@ -53,7 +53,7 @@ public class ReferenceResolverTests
         interfaceFile.AddDeclaration(interfaceNamespace);
 
         FileBlueprint implementationFile = new("Service.cs", Language.CSharp);
-        NamespaceBlueprint implementationNamespace = new("Application");
+        PartialNamespaceBlueprint implementationNamespace = new("Application");
         CompoundTypeBlueprint implementationType = new(
             "Service",
             CompoundTypeKind.Class);
@@ -73,7 +73,7 @@ public class ReferenceResolverTests
     public void Resolve_FillsImplementedInterfaceReferenceFromImportedNamespace()
     {
         FileBlueprint interfaceFile = new("IService.cs", Language.CSharp);
-        NamespaceBlueprint contractsNamespace = new("Contracts");
+        PartialNamespaceBlueprint contractsNamespace = new("Contracts");
         CompoundTypeBlueprint interfaceType = new(
             "IService",
             CompoundTypeKind.Interface);
@@ -82,7 +82,7 @@ public class ReferenceResolverTests
 
         FileBlueprint implementationFile = new("Service.cs", Language.CSharp);
         implementationFile.AddImport(new ImportBlueprint("Contracts"));
-        NamespaceBlueprint applicationNamespace = new("Application");
+        PartialNamespaceBlueprint applicationNamespace = new("Application");
         CompoundTypeBlueprint implementationType = new(
             "Service",
             CompoundTypeKind.Class);
@@ -102,7 +102,7 @@ public class ReferenceResolverTests
     public void Resolve_ResolvesNamedTypesInsideArrayAndGenericReferences()
     {
         FileBlueprint file = new("GenericTypes.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint widgetType = new(
             "Widget",
             CompoundTypeKind.Class);
@@ -147,23 +147,23 @@ public class ReferenceResolverTests
     {
         FileBlueprint file = new("QualifiedTypes.cs", Language.CSharp);
 
-        NamespaceBlueprint namespaceA = new("A");
-        NamespaceBlueprint modelsA = new("Models");
+        PartialNamespaceBlueprint namespaceA = new("A");
+        PartialNamespaceBlueprint modelsA = new("Models");
         CompoundTypeBlueprint widgetA = new(
             "Widget",
             CompoundTypeKind.Class);
         modelsA.AddDeclaration(widgetA);
         namespaceA.AddDeclaration(modelsA);
 
-        NamespaceBlueprint namespaceB = new("B");
-        NamespaceBlueprint modelsB = new("Models");
+        PartialNamespaceBlueprint namespaceB = new("B");
+        PartialNamespaceBlueprint modelsB = new("Models");
         CompoundTypeBlueprint widgetB = new(
             "Widget",
             CompoundTypeKind.Class);
         modelsB.AddDeclaration(widgetB);
         namespaceB.AddDeclaration(modelsB);
 
-        NamespaceBlueprint clientNamespace = new("Client");
+        PartialNamespaceBlueprint clientNamespace = new("Client");
         CompoundTypeBlueprint clientType = new(
             "Client",
             CompoundTypeKind.Class);
@@ -194,7 +194,7 @@ public class ReferenceResolverTests
     public void Resolve_BindsImportToNamespaceDeclaration()
     {
         FileBlueprint contractsFile = new("Contracts.cs", Language.CSharp);
-        NamespaceBlueprint contractsNamespace = new("Contracts");
+        PartialNamespaceBlueprint contractsNamespace = new("Contracts");
         contractsFile.AddDeclaration(contractsNamespace);
 
         FileBlueprint implementationFile = new("Service.cs", Language.CSharp);
@@ -205,14 +205,16 @@ public class ReferenceResolverTests
         postProcessor.Process([contractsFile, implementationFile]);
         new ReferenceResolver().Resolve([contractsFile, implementationFile]);
 
-        Assert.Same(contractsNamespace, import.Declaration);
+        PartialNamespaceBlueprint partial =
+            Assert.Single(contractsFile.Namespaces);
+        Assert.Same(partial.UnifiedNamespace, import.Declaration);
     }
 
     [Fact]
     public void Resolve_ResolvesCatchExceptionTypesInNamespaceAndImportedNamespace()
     {
         FileBlueprint contractsFile = new("ExternalExceptions.cs", Language.CSharp);
-        NamespaceBlueprint contractsNamespace = new("Contracts");
+        PartialNamespaceBlueprint contractsNamespace = new("Contracts");
         CompoundTypeBlueprint importedExceptionType = new(
             "ExternalException",
             CompoundTypeKind.Class);
@@ -221,7 +223,7 @@ public class ReferenceResolverTests
 
         FileBlueprint file = new("TryCatch.cs", Language.CSharp);
         file.AddImport(new ImportBlueprint("Contracts"));
-        NamespaceBlueprint applicationNamespace = new("Application");
+        PartialNamespaceBlueprint applicationNamespace = new("Application");
         CompoundTypeBlueprint localExceptionType = new(
             "LocalException",
             CompoundTypeKind.Class);
@@ -267,7 +269,7 @@ public class ReferenceResolverTests
     public void Resolve_BindsIdentifierMemberInvocationAndConstructorExpressions()
     {
         FileBlueprint file = new("Expressions.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint deviceType = new(
             "Device",
             CompoundTypeKind.Class);
@@ -367,7 +369,7 @@ public class ReferenceResolverTests
     public void Resolve_BindsEarlierVariableInSameDeclarationStatement()
     {
         FileBlueprint file = new("Locals.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint type = new(
             "Example",
             CompoundTypeKind.Class);
@@ -407,7 +409,7 @@ public class ReferenceResolverTests
     public void Resolve_BindsLoopInitializationVariableInConditionAndBody()
     {
         FileBlueprint file = new("LoopLocals.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint type = new(
             "Example",
             CompoundTypeKind.Class);
@@ -456,11 +458,11 @@ public class ReferenceResolverTests
     public void Resolve_FillsImplementedInterfaceReferenceFromParentNamespace()
     {
         FileBlueprint file = new("Service.cs", Language.CSharp);
-        NamespaceBlueprint applicationNamespace = new("Application");
+        PartialNamespaceBlueprint applicationNamespace = new("Application");
         CompoundTypeBlueprint interfaceType = new(
             "IService",
             CompoundTypeKind.Interface);
-        NamespaceBlueprint servicesNamespace = new("Services");
+        PartialNamespaceBlueprint servicesNamespace = new("Services");
         CompoundTypeBlueprint implementationType = new(
             "Service",
             CompoundTypeKind.Class);
@@ -483,7 +485,7 @@ public class ReferenceResolverTests
     public void Resolve_LeavesUnresolvedReferenceWhenTypeDoesNotExist()
     {
         FileBlueprint file = new("Service.cs", Language.CSharp);
-        NamespaceBlueprint namespaceBlueprint = new("Application");
+        PartialNamespaceBlueprint namespaceBlueprint = new("Application");
         CompoundTypeBlueprint implementationType = new(
             "Service",
             CompoundTypeKind.Class);
@@ -503,14 +505,14 @@ public class ReferenceResolverTests
     public void Resolve_DoesNotResolveTypeFromDifferentNamespaceWithoutImport()
     {
         FileBlueprint interfaceFile = new("IService.cs", Language.CSharp);
-        NamespaceBlueprint contractsNamespace = new("Contracts");
+        PartialNamespaceBlueprint contractsNamespace = new("Contracts");
         contractsNamespace.AddDeclaration(new CompoundTypeBlueprint(
             "IService",
             CompoundTypeKind.Interface));
         interfaceFile.AddDeclaration(contractsNamespace);
 
         FileBlueprint implementationFile = new("Service.cs", Language.CSharp);
-        NamespaceBlueprint applicationNamespace = new("Application");
+        PartialNamespaceBlueprint applicationNamespace = new("Application");
         CompoundTypeBlueprint implementationType = new(
             "Service",
             CompoundTypeKind.Class);

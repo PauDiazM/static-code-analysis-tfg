@@ -73,7 +73,9 @@ public class DependencyGraphBuilder
                     !ReferenceEquals(existingFile, fileGraph.File))
                 {
                     throw new InvalidOperationException(
-                        "A declaration was assigned to more than one file graph.");
+                        $"A declaration was assigned to more than one file graph: " +
+                        $"{node.Blueprint.GetType().Name} '{node.Blueprint.Id}' " +
+                        $"in '{existingFile.FileName}' and '{fileGraph.File.FileName}'.");
                 }
 
                 owningFileByNodeBlueprint[node.Blueprint] = fileGraph.File;
@@ -132,10 +134,19 @@ public class DependencyGraphBuilder
     {
         foreach(var child in blueprint.GetChildren())
         {
-            if (blueprint is NamespaceBlueprint namespaceBlueprint &&
+            if (child is PartialNamespaceBlueprint childPartial &&
                 ownerFile is not null &&
-                child is not NamespaceBlueprint &&
-                !DeclarationBelongsToFile(namespaceBlueprint, child, ownerFile))
+                childPartial.Location.File is not null &&
+                !ReferenceEquals(childPartial.Location.File, ownerFile))
+            {
+                continue;
+            }
+
+            if (ownerFile is not null &&
+                child is not PartialNamespaceBlueprint &&
+                child is not UnifiedNamespaceBlueprint &&
+                child.Location.File is not null &&
+                !ReferenceEquals(child.Location.File, ownerFile))
             {
                 continue;
             }
@@ -263,38 +274,6 @@ public class DependencyGraphBuilder
                 childIsGlobalStructure,
                 ownerFile);
         }
-    }
-
-    private static bool DeclarationBelongsToFile(
-        NamespaceBlueprint namespaceBlueprint,
-        Blueprint declaration,
-        FileBlueprint file)
-    {
-        if (namespaceBlueprint.TryGetDeclarationFile(
-                declaration,
-                out FileBlueprint? declarationFile))
-        {
-            return ReferenceEquals(declarationFile, file);
-        }
-
-        if (namespaceBlueprint.Declarations.Contains(
-                declaration,
-                ReferenceEqualityComparer.Instance))
-        {
-            return namespaceBlueprint.SourceLocations.Any(location =>
-                ReferenceEquals(location.File, file) &&
-                location.Span == declaration.Location.Span);
-        }
-
-        if (namespaceBlueprint.SourceLocations.Count == 0)
-        {
-            return !ReferenceEquals(declaration.Location.File, null) &&
-                   ReferenceEquals(declaration.Location.File, file);
-        }
-
-        return namespaceBlueprint.SourceLocations.Any(location =>
-            ReferenceEquals(location.File, file) &&
-            location.Span == declaration.Location.Span);
     }
 
     private void AddNode(Blueprint blueprint, DependencyGraph graph)

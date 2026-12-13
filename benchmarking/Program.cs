@@ -180,7 +180,7 @@ static string DescribeNode(Blueprint blueprint) =>
         FieldBlueprint => "Field",
         PropertyBlueprint => "Property",
         ParameterBlueprint => "Parameter",
-        NamespaceBlueprint => "Namespace",
+        PartialNamespaceBlueprint => "Namespace",
         ImportBlueprint => "Import",
         _ => blueprint.GetType().Name
     };

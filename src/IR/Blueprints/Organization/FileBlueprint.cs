@@ -34,7 +34,8 @@ public class FileBlueprint : Blueprint
     public IReadOnlyList<StatementBlueprint> GlobalStatements =>
         _globalStatements.AsReadOnly();
 
-    public IEnumerable<NamespaceBlueprint> Namespaces => Declarations.OfType<NamespaceBlueprint>();
+    public IEnumerable<PartialNamespaceBlueprint> Namespaces =>
+        Declarations.OfType<PartialNamespaceBlueprint>();
 
     public IReadOnlyList<UnknownElement> UnsupportedElements => _unsupportedElements.AsReadOnly();
 

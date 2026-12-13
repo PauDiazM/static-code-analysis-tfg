@@ -43,7 +43,7 @@ public class ReferenceResolver
         Language language,
         Blueprint declaration,
         string scope,
-        NamespaceBlueprint? @namespace = null,
+        UnifiedNamespaceBlueprint? @namespace = null,
         SymbolTable? symbolTable = null)
     {
         if(!DetermineAccessibility(declaration, scope))
@@ -52,8 +52,32 @@ public class ReferenceResolver
         }
         switch (declaration)
         {
-            case NamespaceBlueprint namespaceBlueprint:
-                IndexNamespace(language, namespaceBlueprint);
+            case UnifiedNamespaceBlueprint unifiedNamespace:
+                IndexNamespace(language, unifiedNamespace);
+                break;
+
+            case PartialNamespaceBlueprint partialNamespace:
+                UnifiedNamespaceBlueprint? namespaceContext =
+                    partialNamespace.UnifiedNamespace ?? @namespace;
+
+                if (namespaceContext is not null)
+                {
+                    _symbolTable.TryAdd(
+                        new SymbolKey(
+                            GetQualifiedNamespacePath(namespaceContext),
+                            language),
+                        namespaceContext);
+                }
+
+                foreach (Blueprint child in partialNamespace.Declarations)
+                {
+                    IndexDeclaration(
+                        language,
+                        child,
+                        scope,
+                        namespaceContext,
+                        symbolTable);
+                }
                 break;
 
             case NamedBlueprint namedBlueprint:
@@ -71,17 +95,20 @@ public class ReferenceResolver
         }
     }
 
-    private void IndexNamespace(Language language, 
-        NamespaceBlueprint namespaceBlueprint)
+    private void IndexNamespace(Language language,
+        UnifiedNamespaceBlueprint namespaceBlueprint)
     {   
         var key = new SymbolKey(
             GetQualifiedNamespacePath(namespaceBlueprint),
             language);
         _symbolTable.TryAdd(key, namespaceBlueprint);
         
-        foreach (var declaration in namespaceBlueprint.Declarations)
+        foreach (PartialNamespaceBlueprint partial in namespaceBlueprint.PartialNamespaces)
         {
-            IndexDeclaration(language, declaration, "GLOBAL", namespaceBlueprint);
+            foreach (Blueprint declaration in partial.Declarations)
+            {
+                IndexDeclaration(language, declaration, "GLOBAL", namespaceBlueprint);
+            }
         }
     }
 
@@ -238,7 +265,9 @@ public class ReferenceResolver
     private void ResolveImportBlueprint(
         ImportBlueprint blueprint)
     {
-        blueprint.Declaration = ResolveImport(blueprint.ImportedName, typeof(NamespaceBlueprint));
+        blueprint.Declaration = ResolveImport(
+            blueprint.ImportedName,
+            typeof(UnifiedNamespaceBlueprint));
     }
 
     private void ResolveExpressionBlueprint(
@@ -687,7 +716,7 @@ public class ReferenceResolver
 
     private IEnumerable<string> GetVisibleNamespaceNames(Blueprint context)
     {
-        NamespaceBlueprint? parentNamespace = GetParentNamespace(context);
+        UnifiedNamespaceBlueprint? parentNamespace = GetParentNamespace(context);
         if (parentNamespace is null)
         {
             return Enumerable.Empty<string>();
@@ -869,7 +898,7 @@ public class ReferenceResolver
             return;
         }
 
-        NamespaceBlueprint? parentNamespace = GetParentNamespace(blueprint);
+        UnifiedNamespaceBlueprint? parentNamespace = GetParentNamespace(blueprint);
         
         // Attempt to resolve the reference in the local symbol table first.
         var result = localTable.ResolveReference(
@@ -884,7 +913,8 @@ public class ReferenceResolver
             // If not found in local, attempt to resolve in the current namespaces' parents.
             if(parentNamespace != null)
             {
-                var currentNamespaceList = new List<NamespaceBlueprint> { parentNamespace };
+                var currentNamespaceList =
+                    new List<UnifiedNamespaceBlueprint> { parentNamespace };
                 var parentNamespaces = GetParentNamespaces(currentNamespaceList);
 
                 var namespaces = currentNamespaceList
@@ -945,12 +975,19 @@ public class ReferenceResolver
     private static string GetQualifiedNamespaceName(Blueprint blueprint)
     {
         var namespaceNames = new Stack<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         Blueprint? current = blueprint.Parent;
         while (current is not null)
         {
-            if (current is NamespaceBlueprint namespaceBlueprint)
+            if (current is UnifiedNamespaceBlueprint namespaceBlueprint)
             {
-                namespaceNames.Push(namespaceBlueprint.Name);
+                if (seen.Add(namespaceBlueprint.Name))
+                    namespaceNames.Push(namespaceBlueprint.Name);
+            }
+            else if (current is PartialNamespaceBlueprint partialNamespace)
+            {
+                if (seen.Add(partialNamespace.Name))
+                    namespaceNames.Push(partialNamespace.Name);
             }
 
             current = current.Parent;
@@ -960,15 +997,22 @@ public class ReferenceResolver
     }
 
     private static string GetQualifiedNamespacePath(
-        NamespaceBlueprint namespaceBlueprint)
+        UnifiedNamespaceBlueprint namespaceBlueprint)
     {
         var namespaceNames = new Stack<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         Blueprint? current = namespaceBlueprint;
         while (current is not null)
         {
-            if (current is NamespaceBlueprint currentNamespace)
+            if (current is UnifiedNamespaceBlueprint currentNamespace)
             {
-                namespaceNames.Push(currentNamespace.Name);
+                if (seen.Add(currentNamespace.Name))
+                    namespaceNames.Push(currentNamespace.Name);
+            }
+            else if (current is PartialNamespaceBlueprint partialNamespace)
+            {
+                if (seen.Add(partialNamespace.Name))
+                    namespaceNames.Push(partialNamespace.Name);
             }
 
             current = current.Parent;
@@ -987,12 +1031,12 @@ public class ReferenceResolver
         return result;
     }
 
-    private NamespaceBlueprint? GetParentNamespace(Blueprint blueprint)
+    private UnifiedNamespaceBlueprint? GetParentNamespace(Blueprint blueprint)
     {
         var current = blueprint.Parent;
         while (current != null)
         {
-            if (current is NamespaceBlueprint parentNamespace)
+            if (current is UnifiedNamespaceBlueprint parentNamespace)
             {
                 return parentNamespace;
             }
@@ -1001,17 +1045,17 @@ public class ReferenceResolver
         return null;
     }
 
-    private IEnumerable<NamespaceBlueprint> GetParentNamespaces(
-        IEnumerable<NamespaceBlueprint> namespaces)
+    private IEnumerable<UnifiedNamespaceBlueprint> GetParentNamespaces(
+        IEnumerable<UnifiedNamespaceBlueprint> namespaces)
     {
-        var parentNamespaces = new List<NamespaceBlueprint>();
+        var parentNamespaces = new List<UnifiedNamespaceBlueprint>();
 
         foreach (var ns in namespaces)
         {
             var current = ns.Parent;
             while (current != null)
             {
-                if (current is NamespaceBlueprint parentNamespace)
+                if (current is UnifiedNamespaceBlueprint parentNamespace)
                 {
                     parentNamespaces.Add(parentNamespace);
                 }
