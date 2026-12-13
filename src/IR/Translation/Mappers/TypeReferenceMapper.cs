@@ -5,6 +5,13 @@ namespace Translation.Mappers;
 
 public class TypeReferenceMapper
 {
+    private readonly Action<ParsedElement, string>? _reportUnsupported;
+
+    public TypeReferenceMapper(Action<ParsedElement, string>? reportUnsupported = null)
+    {
+        _reportUnsupported = reportUnsupported;
+    }
+
     public TypeReference Map(
         ParsedElement typeElement,
         bool isNullable = false)
@@ -25,6 +32,7 @@ public class TypeReferenceMapper
             _ when typeElement.Kind is ElementKind.PredefinedType
                 or ElementKind.Identifier
                 => MapNamedType(typeElement),
+            UnknownElement { IsType: true } unknown => MapUnsupportedType(unknown),
             _ => throw new ArgumentException(
                 "Element must represent a parsed type.",
                 nameof(typeElement))
@@ -39,7 +47,7 @@ public class TypeReferenceMapper
         ArgumentNullException.ThrowIfNull(parent);
 
         return parent.Children.FirstOrDefault(
-            child => IsTypeElement(child.Kind))
+            IsType)
             ?? throw new ArgumentException(
                 $"Element {parent.Kind} does not contain a parsed type.",
                 nameof(parent));
@@ -52,6 +60,19 @@ public class TypeReferenceMapper
             or ElementKind.QualifiedName
             or ElementKind.ArrayType
             or ElementKind.NullableType;
+
+    public static bool IsType(ParsedElement element) =>
+        IsTypeElement(element.Kind) || element is UnknownElement { IsType: true };
+
+    private TypeReference MapUnsupportedType(UnknownElement element)
+    {
+        string reason = $"No type mapper is available for {element.NodeKind}.";
+        if (_reportUnsupported is null)
+            throw new NotSupportedException(reason);
+
+        _reportUnsupported(element, reason);
+        return new UnsupportedTypeReference(element.Text, reason);
+    }
 
     private TypeReference MapGenericType(GenericNameElement element)
     {

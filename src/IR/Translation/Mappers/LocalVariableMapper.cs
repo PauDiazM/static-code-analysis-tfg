@@ -45,7 +45,7 @@ public class LocalVariableMapper
         if (initializer is not null)
         {
             ParsedElement expression = initializer.Children.SingleOrDefault(
-                child => ExpressionMapper.IsExpressionKind(child.Kind))
+                child => ExpressionMapper.IsExpression(child))
                 ?? throw new NotSupportedException(
                     $"The initializer for '{element.Name}' has no supported expression.");
 

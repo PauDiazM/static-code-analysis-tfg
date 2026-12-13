@@ -11,11 +11,13 @@ public class StatementMapper
     private readonly ExpressionMapper _expressionMapper;
     private readonly LocalVariableMapper _localVariableMapper;
     private readonly TypeReferenceMapper _typeReferenceMapper;
+    private readonly Action<ParsedElement, string>? _reportUnsupported;
 
     public StatementMapper(
         ExpressionMapper expressionMapper,
         LocalVariableMapper localVariableMapper,
-        TypeReferenceMapper typeReferenceMapper)
+        TypeReferenceMapper typeReferenceMapper,
+        Action<ParsedElement, string>? reportUnsupported = null)
     {
         _expressionMapper = expressionMapper
             ?? throw new ArgumentNullException(nameof(expressionMapper));
@@ -23,6 +25,7 @@ public class StatementMapper
             ?? throw new ArgumentNullException(nameof(localVariableMapper));
         _typeReferenceMapper = typeReferenceMapper
             ?? throw new ArgumentNullException(nameof(typeReferenceMapper));
+        _reportUnsupported = reportUnsupported;
     }
 
     public StatementBlueprint Map(ParsedElement element)
@@ -54,6 +57,16 @@ public class StatementMapper
             MapperHelper.SetLocation(statement, element);
             return statement;
         }
+        catch (NotSupportedException exception) when (_reportUnsupported is not null)
+        {
+            _reportUnsupported(element, exception.Message);
+            var unsupported = new UnsupportedStatementBlueprint(
+                element is UnknownElement unknown ? unknown.NodeKind : element.Kind.ToString(),
+                element.Text,
+                exception.Message);
+            MapperHelper.SetLocation(unsupported, element);
+            return unsupported;
+        }
         catch (Exception exception) when (exception is not ParsedElementTranslationException)
         {
             throw ParsedElementTranslationException.For(element, exception);
@@ -65,7 +78,7 @@ public class StatementMapper
         ArgumentNullException.ThrowIfNull(element);
 
         ParsedElement? expression = element.Children
-            .FirstOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+            .FirstOrDefault(child => ExpressionMapper.IsExpression(child));
         if (expression is null)
         {
             throw new ArgumentException(
@@ -87,7 +100,7 @@ public class StatementMapper
         var block = new BlockStatementBlueprint();
         foreach (ParsedElement child in element.Children)
         {
-            if (child.Kind == ElementKind.Unknown)
+            if (child.Kind == ElementKind.Unknown && child is not UnknownElement { IsStatement: true })
             {
                 foreach (ParsedElement descendant in GetSupportedStatements(child))
                 {
@@ -143,7 +156,7 @@ public class StatementMapper
         ParsedElement element)
     {
         ParsedElement expression = element.Children
-            .SingleOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind))
+            .SingleOrDefault(child => ExpressionMapper.IsExpression(child))
             ?? throw new ArgumentException(
                 "An expression statement must contain one expression.",
                 nameof(element));
@@ -167,7 +180,7 @@ public class StatementMapper
     private ReturnStatementBlueprint MapReturn(ParsedElement element)
     {
         ParsedElement? expression = element.Children
-            .SingleOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+            .SingleOrDefault(child => ExpressionMapper.IsExpression(child));
 
         return new ReturnStatementBlueprint
         {
@@ -180,7 +193,7 @@ public class StatementMapper
     private ThrowStatementBlueprint MapThrow(ParsedElement element)
     {
         ParsedElement? expression = element.Children
-            .SingleOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind));
+            .SingleOrDefault(child => ExpressionMapper.IsExpression(child));
         return new ThrowStatementBlueprint
         {
             Expression = expression is null
@@ -192,7 +205,7 @@ public class StatementMapper
     private SwitchStatementBlueprint MapSwitch(ParsedElement element)
     {
         ParsedElement expression = element.Children
-            .FirstOrDefault(child => ExpressionMapper.IsExpressionKind(child.Kind))
+            .FirstOrDefault(child => ExpressionMapper.IsExpression(child))
             ?? throw new ArgumentException(
                 "A switch statement must contain an expression.",
                 nameof(element));
@@ -211,14 +224,14 @@ public class StatementMapper
                 .Where(child => child.Kind == ElementKind.Unknown))
             {
                 foreach (ParsedElement label in GetExpressionDescendants(labelContainer)
-                    .Where(label => ExpressionMapper.IsExpressionKind(label.Kind)))
+                    .Where(label => ExpressionMapper.IsExpression(label)))
                 {
                     section.AddLabel(_expressionMapper.Map(label));
                 }
             }
 
             foreach (ParsedElement statement in child.Children
-                .Where(child => IsSupportedStatementKind(child.Kind)))
+                .Where(IsStatement))
             {
                 section.AddStatement(Map(statement));
             }
@@ -308,10 +321,15 @@ public class StatementMapper
             or ElementKind.Switch
             or ElementKind.Try;
 
+    private static bool IsStatement(ParsedElement element) =>
+        IsSupportedStatementKind(element.Kind)
+        || element.Kind == ElementKind.Callable
+        || element is UnknownElement { IsStatement: true };
+
     private static IEnumerable<ParsedElement> GetSupportedStatements(
         ParsedElement element)
     {
-        if (IsSupportedStatementKind(element.Kind))
+        if (IsStatement(element))
         {
             yield return element;
             yield break;
@@ -343,7 +361,7 @@ public class StatementMapper
     {
         foreach (ParsedElement child in element.Children)
         {
-            if (TypeReferenceMapper.IsTypeElement(child.Kind))
+            if (TypeReferenceMapper.IsType(child))
             {
                 return child;
             }
@@ -382,7 +400,7 @@ public class StatementMapper
         }
 
         ParsedElement condition = children.FirstOrDefault(
-            child => ExpressionMapper.IsExpressionKind(child.Kind))
+            child => ExpressionMapper.IsExpression(child))
             ?? throw new ArgumentException(
                 "An if statement must contain a supported condition.",
                 nameof(element));
@@ -436,7 +454,7 @@ public class StatementMapper
 
         foreach (ParsedElement initialization in loop.Initializations)
         {
-            if (ExpressionMapper.IsExpressionKind(initialization.Kind))
+            if (ExpressionMapper.IsExpression(initialization))
             {
                 statement.AddInitialization(new ExpressionStatementBlueprint
                 {

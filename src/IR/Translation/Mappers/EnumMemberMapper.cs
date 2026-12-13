@@ -43,7 +43,7 @@ public class EnumMemberMapper
         if (equalsValue is not null)
         {
             ParsedElement value = equalsValue.Children.SingleOrDefault(
-                child => ExpressionMapper.IsExpressionKind(child.Kind))
+                child => ExpressionMapper.IsExpression(child))
                 ?? throw new NotSupportedException(
                     $"The value for enum member '{declaration.Name}' has no supported expression.");
 

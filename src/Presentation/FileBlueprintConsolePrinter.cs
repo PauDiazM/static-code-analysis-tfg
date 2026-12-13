@@ -60,6 +60,10 @@ public class FileBlueprintConsolePrinter
                     AppendLine(builder, 2, FormatLabelValue("Node Type", element.NodeKind));
                     AppendLine(builder, 2, FormatLabelValue("Text", element.Content));
                 }
+                if (!string.IsNullOrWhiteSpace(element.Reason))
+                {
+                    AppendLine(builder, 2, FormatLabelValue("Reason", element.Reason));
+                }
             }
         } 
         Console.Write(builder.ToString());
@@ -463,6 +467,11 @@ public class FileBlueprintConsolePrinter
                 PrintLoop(loop, builder, indentation);
                 break;
 
+            case UnsupportedStatementBlueprint unsupported:
+                AppendLine(builder, indentation,
+                    FormatLabelValue("Unsupported statement", unsupported.Kind));
+                break;
+
             default:
                 AppendLine(
                     builder,
@@ -558,6 +567,8 @@ public class FileBlueprintConsolePrinter
                 FormatLabelValue("Object creation", FormatType(creation.InstantiatedType)),
             UnaryExpressionBlueprint unary =>
                 FormatLabelValue("Unary expression", unary.OperatorKind.ToString()),
+            UnsupportedExpressionBlueprint unsupported =>
+                FormatLabelValue("Unsupported expression", unsupported.Kind),
             _ => $"Expression: {expression.GetType().Name}"
         };
 
@@ -840,6 +851,7 @@ public class FileBlueprintConsolePrinter
                 $"<{string.Join(", ", genericType.TypeArguments.Select(FormatType))}>",
             ArrayTypeReference arrayType =>
                 $"{FormatType(arrayType.ElementType)}[{new string(',', arrayType.Rank - 1)}]",
+            UnsupportedTypeReference unsupported => $"[unsupported: {unsupported.Text}]",
             _ => type.GetType().Name
         };
 

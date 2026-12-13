@@ -9,15 +9,34 @@ namespace Translation;
 
 public class ParsedResultTranslator
 {
-    private readonly DeclarationMapper _declarationMapper;
-    private readonly ImportMapper _importMapper;
-    private readonly StatementMapper _statementMapper;
-
-    public ParsedResultTranslator()
+    public FileBlueprint Translate(
+        ParseResult result)
     {
-        TypeReferenceMapper typeReferenceMapper = new();
+        ArgumentNullException.ThrowIfNull(result);
 
-        ExpressionMapper expressionMapper = new(typeReferenceMapper);
+        if (result.Root is not CompilationUnitElement compilationUnit)
+        {
+            throw new ArgumentException(
+                "Expected a CompilationUnit as the root element.",
+                nameof(result));
+        }
+
+        FileBlueprint file = new(compilationUnit.Filepath, compilationUnit.Language);
+        void ReportUnsupported(ParsedElement element, string reason)
+        {
+            file.AddUnsupportedElement(new UnknownElement(element.Kind)
+            {
+                Location = element.Location,
+                Text = element.Text,
+                Content = element is UnknownElement unknown ? unknown.Content : element.Text,
+                NodeKind = element is UnknownElement source ? source.NodeKind : element.Kind.ToString(),
+                Reason = reason
+            });
+        }
+
+        TypeReferenceMapper typeReferenceMapper = new(ReportUnsupported);
+
+        ExpressionMapper expressionMapper = new(typeReferenceMapper, ReportUnsupported);
 
         FieldMapper fieldMapper = new(
             typeReferenceMapper,
@@ -39,8 +58,8 @@ public class ParsedResultTranslator
         StatementMapper statementMapper = new(
             expressionMapper,
             localVariableMapper,
-            typeReferenceMapper);
-        _statementMapper = statementMapper;
+            typeReferenceMapper,
+            ReportUnsupported);
 
         ParameterMapper parameterMapper = new(typeReferenceMapper);
 
@@ -56,28 +75,14 @@ public class ParsedResultTranslator
             enumMemberMapper,
             propertyMapper,
             callableMapper,
-            typeReferenceMapper);
+            typeReferenceMapper,
+            ReportUnsupported);
 
-        _declarationMapper = new DeclarationMapper(
+        DeclarationMapper declarationMapper = new(
             namespaceMapper,
-            compoundTypeMapper);
-
-        _importMapper = new ImportMapper();
-    }
-
-    public FileBlueprint Translate(
-        ParseResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-
-        if (result.Root is not CompilationUnitElement CompilationUnit)
-        {
-            throw new ArgumentException(
-                "Expected a CompilationUnit as the root element.",
-                nameof(result));      
-        }
-
-        FileBlueprint file = new(CompilationUnit.Filepath, CompilationUnit.Language);
+            compoundTypeMapper,
+            ReportUnsupported);
+        ImportMapper importMapper = new();
 
         foreach (ParsedElement child in result.Root.Children)
         {
@@ -86,32 +91,22 @@ public class ParsedResultTranslator
                 switch (child.Kind)
                 {
                     case ElementKind.Import:
-                        file.AddImport(_importMapper.Map(child));
+                        file.AddImport(importMapper.Map(child));
                         break;
 
                     case ElementKind.Identifier:
                         break;
 
                     case ElementKind.GlobalStatement:
-                        file.AddGlobalStatement(_statementMapper.Map(child));
+                        file.AddGlobalStatement(statementMapper.Map(child));
                         break;
 
                     default:
-                        Blueprint? declaration = _declarationMapper.Map(child, file);
+                        Blueprint? declaration = declarationMapper.Map(child, file);
 
                         if (declaration is null)
                         {
-                            if(child is UnknownElement unknownElement)
-                            {
-                                file.AddUnsupportedElement(unknownElement);
-                            }
-                            else
-                            {
-                                throw ParsedElementTranslationException.For(
-                                    child,
-                                    new ArgumentException(
-                                        "Declaration cannot be null for a known parsed element."));
-                            }
+                            ReportUnsupported(child, $"No declaration mapper is available for {child.Kind}.");
                         }
                         else
                         {
@@ -127,7 +122,7 @@ public class ParsedResultTranslator
             }
         }
 
-        MapperHelper.SetLocation(file, CompilationUnit);
+        MapperHelper.SetLocation(file, compilationUnit);
 
         return file;
     }

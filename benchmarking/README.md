@@ -42,3 +42,10 @@ The folders under `roslyn/` contain the baseline generated with Roslyn.
 `roslyn/project-diagnostics.txt` contains compilation diagnostics that are not
 associated with an exported source file, including diagnostics in generated
 files.
+
+Unsupported elements encountered during translation are recorded in the
+file's `unsupported.txt`; unsupported expressions, statements and types also
+remain as placeholders in the intermediate representation. Other supported parts of
+the file can therefore still be analyzed. The placeholders do not represent
+the contents or dependencies of the unsupported construct. Unexpected
+translation failures are still reported in `translation-errors.txt`.

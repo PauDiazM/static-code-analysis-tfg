@@ -169,7 +169,8 @@ foreach ((string sourceFile, string relativePath) in sourceFiles)
     {
         unsupported.AppendLine(
             $"{unknown.Location.StartLine}:{unknown.Location.StartColumn} " +
-            $"{unknown.NodeKind}: {unknown.Content}");
+            $"{unknown.NodeKind}: {unknown.Content}" +
+            (string.IsNullOrWhiteSpace(unknown.Reason) ? string.Empty : $" | {unknown.Reason}"));
     }
 
     FileDependencyGraph? fileGraph = analysis?.FileGraphs

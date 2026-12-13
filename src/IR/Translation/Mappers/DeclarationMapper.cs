@@ -8,15 +8,18 @@ public class DeclarationMapper
 {
     private readonly NamespaceMapper _namespaceMapper;
     private readonly CompoundTypeMapper _compoundTypeMapper;
+    private readonly Action<ParsedElement, string>? _reportUnsupported;
 
     private readonly Dictionary<ElementKind, Func<ParsedElement, Blueprint>> _mappers;
 
     public DeclarationMapper(
         NamespaceMapper namespaceMapper,
-        CompoundTypeMapper compoundTypeMapper)
+        CompoundTypeMapper compoundTypeMapper,
+        Action<ParsedElement, string>? reportUnsupported = null)
     {
         _namespaceMapper = namespaceMapper;
         _compoundTypeMapper = compoundTypeMapper;
+        _reportUnsupported = reportUnsupported;
 
         _mappers = new()
         {
@@ -71,17 +74,13 @@ public class DeclarationMapper
             {
                 namespaceBlueprint.AddDeclaration(declaration);
             }
+            else if (_reportUnsupported is not null)
+            {
+                _reportUnsupported(child, $"No declaration mapper is available for {child.Kind}.");
+            }
             else if (file is not null)
             {
-                if(child is UnknownElement unknownElement)
-                    file.AddUnsupportedElement(unknownElement);
-                        
-                else 
-                    throw new ArgumentException(
-                        $"Declaration cannot be null for known child ParsedElement " +
-                        $"Kind={child.Kind}, Type={child.GetType().Name}, " +
-                        $"Text='{child.Text}'."
-                    );
+                throw new NotSupportedException($"No declaration mapper is available for {child.Kind}.");
             }
         }
 

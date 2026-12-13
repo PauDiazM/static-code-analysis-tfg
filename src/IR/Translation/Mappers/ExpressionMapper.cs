@@ -9,11 +9,15 @@ namespace Translation.Mappers;
 public class ExpressionMapper
 {
     private readonly TypeReferenceMapper _typeReferenceMapper;
+    private readonly Action<ParsedElement, string>? _reportUnsupported;
 
-    public ExpressionMapper(TypeReferenceMapper typeReferenceMapper)
+    public ExpressionMapper(
+        TypeReferenceMapper typeReferenceMapper,
+        Action<ParsedElement, string>? reportUnsupported = null)
     {
         _typeReferenceMapper = typeReferenceMapper
             ?? throw new ArgumentNullException(nameof(typeReferenceMapper));
+        _reportUnsupported = reportUnsupported;
     }
 
     public ExpressionBlueprint Map(ParsedElement element)
@@ -64,11 +68,24 @@ public class ExpressionMapper
             MapperHelper.SetLocation(blueprint, element);
             return blueprint;
         }
+        catch (NotSupportedException exception) when (_reportUnsupported is not null)
+        {
+            _reportUnsupported(element, exception.Message);
+            var unsupported = new UnsupportedExpressionBlueprint(
+                element is UnknownElement unknown ? unknown.NodeKind : element.Kind.ToString(),
+                element.Text,
+                exception.Message);
+            MapperHelper.SetLocation(unsupported, element);
+            return unsupported;
+        }
         catch (Exception exception) when (exception is not ParsedElementTranslationException)
         {
             throw ParsedElementTranslationException.For(element, exception);
         }
     }
+
+    public static bool IsExpression(ParsedElement element) =>
+        IsExpressionKind(element.Kind) || element is UnknownElement { IsExpression: true };
 
     public static bool IsExpressionKind(ElementKind kind) =>
         kind is ElementKind.Identifier
@@ -161,10 +178,10 @@ public class ExpressionMapper
                 nameof(element));
         }
 
-        if (target.Kind == ElementKind.Unknown)
+        if (target.Kind == ElementKind.Unknown && !IsExpression(target))
         {
             target = GetExpressionDescendants(target)
-                .FirstOrDefault(child => IsExpressionKind(child.Kind));
+                .FirstOrDefault(child => IsExpression(child));
             if (target is null)
             {
                 throw new ArgumentException(
@@ -215,6 +232,7 @@ public class ExpressionMapper
     private BinaryExpressionBlueprint MapBinary(ParsedElement element)
     {
         OperatorElement operation = GetOperator(element);
+        BinaryOperatorKind operatorKind = MapBinaryOperator(operation.Operator);
         List<ParsedElement> operands = GetExpressionChildren(element);
         if (operands.Count != 2)
         {
@@ -224,7 +242,7 @@ public class ExpressionMapper
         }
 
         return new BinaryExpressionBlueprint(
-            MapBinaryOperator(operation.Operator))
+            operatorKind)
         {
             LeftOperand = Map(operands[0]),
             RightOperand = Map(operands[1])
@@ -312,7 +330,7 @@ public class ExpressionMapper
         ParsedElement element)
     {
         ParsedElement[] expressions = element.Children
-            .Where(child => IsExpressionKind(child.Kind))
+            .Where(child => IsExpression(child))
             .ToArray();
         if (expressions.Length != 3)
         {
@@ -329,7 +347,7 @@ public class ExpressionMapper
 
     private ThrowExpressionBlueprint MapThrowExpression(ParsedElement element)
     {
-        if (element.Children.Count != 1 || !IsExpressionKind(element.Children[0].Kind))
+        if (element.Children.Count != 1 || !IsExpression(element.Children[0]))
         {
             throw new ArgumentException(
                 "A throw expression must contain exactly one exception expression.",
@@ -341,7 +359,7 @@ public class ExpressionMapper
 
     private SwitchExpressionBlueprint MapSwitchExpression(ParsedElement element)
     {
-        if (element.Children.Count == 0 || !IsExpressionKind(element.Children[0].Kind))
+        if (element.Children.Count == 0 || !IsExpression(element.Children[0]))
         {
             throw new ArgumentException(
                 "A switch expression must contain an input expression.",
@@ -353,7 +371,7 @@ public class ExpressionMapper
         {
             if (arm.Kind != ElementKind.SwitchExpressionArm
                 || arm.Children.Count is < 2 or > 3
-                || !IsExpressionKind(arm.Children[^1].Kind))
+                || !IsExpression(arm.Children[^1]))
             {
                 throw new ArgumentException("Invalid switch expression arm.", nameof(element));
             }
@@ -364,7 +382,7 @@ public class ExpressionMapper
                 ParsedElement whenClause = arm.Children[1];
                 if (whenClause.Kind != ElementKind.WhenClause
                     || whenClause.Children.Count != 1
-                    || !IsExpressionKind(whenClause.Children[0].Kind))
+                    || !IsExpression(whenClause.Children[0]))
                 {
                     throw new ArgumentException("Invalid switch expression guard.", nameof(element));
                 }
@@ -397,7 +415,7 @@ public class ExpressionMapper
 
     private static bool CanMapPatternType(ParsedElement type)
     {
-        if (!TypeReferenceMapper.IsTypeElement(type.Kind))
+        if (!TypeReferenceMapper.IsType(type))
         {
             return false;
         }
@@ -410,7 +428,7 @@ public class ExpressionMapper
         if (type.Kind is ElementKind.ArrayType or ElementKind.NullableType)
         {
             ParsedElement? child = type.Children.FirstOrDefault(
-                child => TypeReferenceMapper.IsTypeElement(child.Kind));
+                TypeReferenceMapper.IsType);
             return child is not null && CanMapPatternType(child);
         }
 
@@ -425,9 +443,9 @@ public class ExpressionMapper
     private CastExpressionBlueprint MapCast(ParsedElement element)
     {
         ParsedElement? type = element.Children.FirstOrDefault(
-            child => TypeReferenceMapper.IsTypeElement(child.Kind));
+            TypeReferenceMapper.IsType);
         ParsedElement? operand = element.Children.FirstOrDefault(
-            child => IsExpressionKind(child.Kind));
+            child => IsExpression(child));
         if (type is null || operand is null)
         {
             throw new ArgumentException(
@@ -443,7 +461,7 @@ public class ExpressionMapper
     private TypeCheckExpressionBlueprint MapTypeCheck(ParsedElement element)
     {
         ParsedElement operand = element.Children
-            .FirstOrDefault(child => IsExpressionKind(child.Kind))
+            .FirstOrDefault(child => IsExpression(child))
             ?? throw new ArgumentException(
                 "A type check must contain an operand.",
                 nameof(element));
@@ -457,7 +475,7 @@ public class ExpressionMapper
     private AwaitExpressionBlueprint MapAwait(ParsedElement element)
     {
         ParsedElement operand = element.Children
-            .SingleOrDefault(child => IsExpressionKind(child.Kind))
+            .SingleOrDefault(child => IsExpression(child))
             ?? throw new ArgumentException(
                 "An await expression must contain exactly one operand.",
                 nameof(element));
@@ -468,7 +486,7 @@ public class ExpressionMapper
         ParsedElement element)
     {
         ParsedElement[] expressions = element.Children
-            .Where(child => IsExpressionKind(child.Kind))
+            .Where(child => IsExpression(child))
             .ToArray();
         if (expressions.Length != 2)
         {
@@ -503,7 +521,7 @@ public class ExpressionMapper
         ParsedElement element)
     {
         ParsedElement? type = element.Children.FirstOrDefault(
-            child => TypeReferenceMapper.IsTypeElement(child.Kind));
+            TypeReferenceMapper.IsType);
         ParsedElement? initializer = element.Children.FirstOrDefault(
             child => child.Kind == ElementKind.Initializer);
 
@@ -513,7 +531,7 @@ public class ExpressionMapper
         if (initializer is not null)
         {
             foreach (ParsedElement item in initializer.Children
-                .Where(child => IsExpressionKind(child.Kind)))
+                .Where(child => IsExpression(child)))
             {
                 creation.AddElement(Map(item));
             }
@@ -530,7 +548,7 @@ public class ExpressionMapper
 
         foreach (ParsedElement child in element.Children)
         {
-            if (IsExpressionKind(child.Kind))
+            if (IsExpression(child))
             {
                 initializer.AddElement(Map(child));
                 addedElement = true;
@@ -539,7 +557,7 @@ public class ExpressionMapper
 
             foreach (ParsedElement descendant in GetExpressionDescendants(child))
             {
-                if (IsExpressionKind(descendant.Kind))
+                if (IsExpression(descendant))
                 {
                     initializer.AddElement(Map(descendant));
                     addedElement = true;
@@ -599,7 +617,7 @@ public class ExpressionMapper
         InterpolatedStringExpressionBlueprint interpolatedString)
     {
         ParsedElement expression = element.Children
-            .SingleOrDefault(child => IsExpressionKind(child.Kind))
+            .SingleOrDefault(child => IsExpression(child))
             ?? throw new ArgumentException(
                 "An interpolation must contain exactly one supported expression.",
                 nameof(element));
@@ -613,7 +631,7 @@ public class ExpressionMapper
         if (expressions.Count == 0)
         {
             expressions = GetExpressionDescendants(element)
-                .Where(child => IsExpressionKind(child.Kind))
+                .Where(child => IsExpression(child))
                 .ToList();
         }
 
@@ -633,7 +651,7 @@ public class ExpressionMapper
 
     private static List<ParsedElement> GetExpressionChildren(ParsedElement element) =>
         element.Children
-            .Where(child => IsExpressionKind(child.Kind))
+            .Where(child => IsExpression(child))
             .ToList();
 
     private static BinaryOperatorKind MapBinaryOperator(string operation) =>

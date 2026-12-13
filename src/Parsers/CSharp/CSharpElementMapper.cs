@@ -445,6 +445,10 @@ internal sealed class CSharpElementMapper
             case UnknownElement unknownElement:
                 unknownElement.Content = syntaxNode.ToFullString();
                 unknownElement.NodeKind = syntaxNode.Kind().ToString();
+                unknownElement.IsExpression = syntaxNode is ExpressionSyntax and not TypeSyntax;
+                unknownElement.IsStatement = syntaxNode is StatementSyntax;
+                unknownElement.IsMember = syntaxNode is MemberDeclarationSyntax;
+                unknownElement.IsType = syntaxNode is TypeSyntax;
                 break;
         }
     }

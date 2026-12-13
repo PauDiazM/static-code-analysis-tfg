@@ -11,6 +11,7 @@ public class CompoundTypeMapper
     private readonly PropertyMapper _propertyMapper;
     private readonly CallableMapper _callableMapper;
     private readonly TypeReferenceMapper _typeReferenceMapper;
+    private readonly Action<ParsedElement, string>? _reportUnsupported;
 
     private readonly Dictionary<ElementKind,
         Action<ParsedElement, CompoundTypeBlueprint>> _memberMappers;
@@ -20,13 +21,15 @@ public class CompoundTypeMapper
         EnumMemberMapper enumMemberMapper,
         PropertyMapper propertyMapper,
         CallableMapper callableMapper,
-        TypeReferenceMapper typeReferenceMapper)
+        TypeReferenceMapper typeReferenceMapper,
+        Action<ParsedElement, string>? reportUnsupported = null)
     {
         _fieldMapper = fieldMapper;
         _enumMemberMapper = enumMemberMapper;
         _propertyMapper = propertyMapper;
         _callableMapper = callableMapper;
         _typeReferenceMapper = typeReferenceMapper;
+        _reportUnsupported = reportUnsupported;
 
         _memberMappers = new()
         {
@@ -76,12 +79,22 @@ public class CompoundTypeMapper
             }
             else if (_memberMappers.TryGetValue(child.Kind, out var mapper))
             {
-                mapper(child, compoundType);
+                try
+                {
+                    mapper(child, compoundType);
+                }
+                catch (NotSupportedException exception) when (_reportUnsupported is not null)
+                {
+                    _reportUnsupported(child, exception.Message);
+                }
             }
-            else if (child is DeclarationElement)
+            else if (child is DeclarationElement or UnknownElement { IsMember: true }
+                || child.Kind is ElementKind.Indexer or ElementKind.Event or ElementKind.Delegate)
             {
-                throw new NotSupportedException(
-                    $"No member mapper registered for {child.Kind}.");
+                string reason = $"No member mapper registered for {child.Kind}.";
+                if (_reportUnsupported is null)
+                    throw new NotSupportedException(reason);
+                _reportUnsupported(child, reason);
             }
         }
 

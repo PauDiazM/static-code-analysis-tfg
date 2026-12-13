@@ -50,7 +50,7 @@ public class PropertyMapper
         {
             ParsedElement? value = initializer.Children
                 .FirstOrDefault(child =>
-                    ExpressionMapper.IsExpressionKind(child.Kind));
+                    ExpressionMapper.IsExpression(child));
             if (value is not null)
             {
                 property.InitialValue = _expressionMapper.Map(value);
