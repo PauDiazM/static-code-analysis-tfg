@@ -79,6 +79,12 @@ foreach ((string sourceFile, _) in sourceFiles)
             exception.InnerException is null
                 ? string.Empty
                 : $" | Inner: {exception.InnerException.GetType().Name}";
+        if (exception.InnerException is not null &&
+            !string.IsNullOrWhiteSpace(exception.InnerException.Message))
+        {
+            parsedElementContext +=
+                $" | {exception.InnerException.Message}";
+        }
         translationErrors.Add(
             $"{sourceFile}: {exception.GetType().Name}: {exception.Message}{parsedElementContext}");
     }

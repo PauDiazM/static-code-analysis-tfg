@@ -62,7 +62,7 @@ public class DeclarationMapper
 
         foreach (ParsedElement child in element.Children)
         {
-            if (child.Kind == ElementKind.Identifier)
+            if (child.Kind is ElementKind.Identifier or ElementKind.QualifiedName)
                 continue;
 
             Blueprint? declaration = Map(child, file);
@@ -78,7 +78,9 @@ public class DeclarationMapper
                         
                 else 
                     throw new ArgumentException(
-                        "Declaration cannot be null for a known parsed element."
+                        $"Declaration cannot be null for known child ParsedElement " +
+                        $"Kind={child.Kind}, Type={child.GetType().Name}, " +
+                        $"Text='{child.Text}'."
                     );
             }
         }
