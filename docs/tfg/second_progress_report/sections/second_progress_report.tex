@@ -1,0 +1,175 @@
+\section*{Segon informe de progrés del projecte}
+
+
+\subsection*{Revisió de l'informe inicial}
+
+En primer lloc, s'ha revisat l'arquitectura general de l'eina proposada. S'han introduït alguns canvis per millorar la claredat i la comprensió de l'esquema, així com per reflectir millor les decisions de disseny preses fins al moment. Aquest esquema, tot i no ser el definitiu, no hauria de rebre gaires modificacions estructurals, ja que pràcticament tota l'estructura està ja ben definida i només caldrà fer-ne petites actualitzacions.
+
+En segon lloc, s'ha revisat la planificació temporal del projecte. Tenint en compte que el projecte està ja en fases finals, només hi apareixerà la feina a fer posteriorment a aquesta segona entrega de progrés. Aquest canvi té l'objectiu d'aclarir el treball que queda per fer, prescindint del que està ja fet. 
+De manera resumida, el projecte encara porta un petit retard en la planificació, però és molt menor al de l'entrega passada i tot fa pensar que es completarà satisfactòriament en el temps restant. A més a més, tot i que la part d'anàlisi estàtica no estigui implementada completament com es preveia, els avenços inicials diuen que, probablement, es va sobreestimar el temps necessari d'implementació.
+
+Per dur a terme aquest ajust, s'ha reduït el temps dedicat a la implementació dels mètodes d'anàlisi estàtica; tant per tenir en compte el progrés actual com per representar les observacions mencionades anteriorment. També s'han repassat les previsions per a la resta de tasques a fer i, a més a més, s'han reservat unes hores per a possibles contratemps que puguin sorgir. 
+
+\subsection*{Desenvolupament del codi}
+
+Igual que a l'informe passat, aquest és l'apartat al qual s'ha dedicat la major part del temps fins al moment. S'ha continuat amb el desenvolupament l'eina partint de les implementacions ja existents. En primer lloc, s'ha ampliat el mòdul Parser per tal que suporti més estructures dels llenguatges de programació, tot i que la seva arquitectura s'ha mantingut igual. En segon lloc, s'han creat un total de 4 mòduls nous: Core, IR, CodeAnalysis i tests. Finalment, s'han fet millores en la part de presentació i visualització de l'output del codi.
+
+Per concretar l'abast actual de les estructures suportades, la taula següent resumeix l'estat del traductor per a les construccions principals del llenguatge C\#. Es distingueix entre suport complet, suport parcial i funcionalitats que encara no formen part de la representació intermèdia. Aquest resum reflecteix les ampliacions introduïdes durant aquesta segona etapa, així com les limitacions que encara caldrà abordar en el desenvolupament posterior.
+
+\begin{table}[H]
+    \centering
+    \caption{Estat actual de suport de les construccions de C\#}
+    \label{tab:csharp-support}
+    \begin{tabularx}{\textwidth}{X c}
+        \hline
+        \textbf{Construcció} & \textbf{Estat} \\
+        \hline
+        Directives d'importació (\texttt{using}) & Implementat \\
+        Espais de noms & Implementat \\
+        Classes, estructures, interfícies, records i enumeracions & Implementat \\
+        Membres d'enumeració i valors assignats & Implementat \\
+        Mètodes, constructors, destructors i funcions locals & Implementat \\
+        Paràmetres & Implementat \\
+        Llistes d'herència i tipus base & Parcial \\
+        Camps i propietats & Implementat \\
+        Accessoris de propietats (\texttt{get}, \texttt{set}, \texttt{init}) & Implementat \\
+        Indexadors i esdeveniments & No implementat \\
+        Delegats & No implementat \\
+        Declaracions i declaradors de variables & Parcial \\
+        Sentències condicionals (\texttt{if}/\texttt{else}) & Implementat \\
+        Bucles (\texttt{for}, \texttt{foreach}, \texttt{while}, \texttt{do}/\texttt{while}) & Implementat \\
+        Sentències \texttt{return}, \texttt{break}, \texttt{continue} i \texttt{throw} & Implementat \\
+        Sentències \texttt{switch}, \texttt{try}, \texttt{catch} i \texttt{finally} & Implementat \\
+        Sentències globals & Implementat \\
+        Invocacions i accés a membres & Implementat \\
+        Expressions d'assignació, aritmètiques, lògiques i condicionals & Parcial \\
+        Conversió de tipus, comprovació amb \texttt{is} i accés condicional & Implementat \\
+        Expressions \texttt{await}, cadenes interpolades i inicialitzadors d'array & Implementat \\
+        Expressions lambda i mètodes anònims & No implementat \\
+        Creació i accés a objectes i elements d'arrays & Implementat \\
+        Atributs i inicialitzadors & Parcial \\
+        Tipus genèrics, arrays i tipus nullable & Implementat \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\subsubsection*{Mòdul Core}
+Aquest mòdul és el més petit de tots i no defineix cap funcionalitat del projecte sinó que simplement està pensat per a agrupar classes o funcions que s'utilitzin en diferents mòduls a la vegada. 
+
+Actualment, conté dues classes, SourceLocation i SourceSpan. Aquestes classes estaven inicialment definides al mòdul Parser però, amb la creació dels Blueprints al mòdul IR, els quals també fan ús d'aquestes classes, es va decidir moure-les a un espai comú. La funció de les classes definides a Core és senzillament guardar la posició de cada element en els arxius de codi analitzats. 
+
+\subsubsection*{Mòdul IR}
+
+El mòdul IR és probablement el mòdul més gran del projecte, ja que representa una de les parts principals del seu objectiu: abstraure els elements del llenguatge respecte al llenguatge de programació utilitzat. De manera resumida, aquest mòdul agafa els ParsedElements extrets pel mòdul anterior i els transforma en Blueprints mitjançant els Mappers. Aquests Blueprints segueixen una filosofia similar a la dels ParsedElements i tenen com a objectiu representar els elements del llenguatge. No obstant això, el que els diferencia és que constitueixen l'abstracció final i, per tant, contenen tota la informació necessària per dur a terme les anàlisis posteriors. Un cop creats aquests Blueprints, es duu a terme un postprocessament per acabar de completar-ne la informació. Tot aquest procés forma part de la traducció, que transforma un ParseResult en un FileBlueprint. Finalment, es resolen les referències entre Blueprints a ReferenceResolution. A continuació, es mostrarà un esquema del mòdul IR i es descriuran amb més detall cadascuna de les parts que el conformen.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/IR_module.png}
+    \caption{Esquema del mòdul IR.}
+    \label{fig:IR_module}
+\end{figure}
+
+Començant pels Blueprints, Blueprint i NamedBlueprint són les classes base de la resta de categories. Blueprint està orientat a elements com expressions o statements, que no necessiten tenir un identificador propi, mentre que NamedBlueprint actua com a base per a elements com classes, variables o structs, que sí que disposen d'un identificador propi.
+
+Quant a les categories, aquestes tenen l'objectiu d'organitzar els Blueprints segons el seu tipus. Cadascuna d'elles conté una classe base o interfície comuna, excepte Organization, que agrupa diferents elements relacionats amb l'organització del codi. Les categories són:
+
+\begin{itemize}
+    \item Callables - CallableBlueprint
+    \item Expressions - ExpressionBlueprint
+    \item Members - Interfície IMember
+    \item Organization - No té una classe base comuna; conté FileBlueprint, NamespaceBlueprint i ImportBlueprint.
+    \item Statements - StatementBlueprint
+    \item Types - TypeBlueprint
+    \item Variables - VariableBlueprint
+\end{itemize}
+
+Tots els tipus de Blueprints es poden trobar al GitHub del projecte seguint la ruta src/IR/Blueprints. No s'explicaran un per un, ja que n'hi ha molts i, en molts casos, no hi ha grans diferències entre les subclasses d'una mateixa categoria. Aquestes estan pensades principalment per oferir una millor organització dels elements del codi i proporcionar-ne una representació més rica. Tot i així, es donaran alguns exemples per mostrar l'organització de les categories. Per exemple, a Callables hi trobem definits ConstructorBlueprint, FunctionBlueprint, MethodBlueprint, etc. A Types hi trobem CompoundTypeBlueprint (classes, structs, records, enums i interfícies) i ArrayTypeBlueprint, mentre que a Variables hi trobem FieldBlueprint, ParameterBlueprint, etc.
+
+A més a més, per als Blueprints que ho necessitin, s'han creat les TypeReferences. N'hi ha tres tipus: ArrayTypeReference, GenericTypeReference i NamedTypeReference. Aquestes referències tenen l'objectiu de relacionar un tipus, com pot ser el tipus d'una variable, el tipus de retorn d'un mètode o el tipus d'un paràmetre, amb la declaració corresponent d'aquest tipus. Cal destacar que, actualment, aquestes referències estan limitades als tipus definits dins dels arxius analitzats. Per tant, tipus predefinits del llenguatge, com int, float o double, no es resolen. Les TypeReferences són les que es processen i es resolen a ReferenceResolution.
+
+Passant a la part de Translation, aquesta està dividida en dues parts: la que utilitza Mappers per traduir els ParsedElements a Blueprints i PostProcessing, encarregada d'acabar de processar i completar els Blueprints resultants.
+
+Quant als Mappers, aquests tenen la funció de rebre un ParsedElement i traduir-lo al seu Blueprint corresponent. El procés varia lleugerament segons el Mapper concret, ja que cadascun està orientat a un tipus de Blueprint o a una categoria determinada i, per tant, depenent de la informació que necessiti, s'extreuen unes dades o unes altres.
+
+Un cop els Mappers han realitzat la seva feina, arriba el torn del PostProcessor. Aquesta classe rep una llista d'arxius i els recorre individualment. Durant aquest procés es duen a terme principalment tres accions: la unificació de namespaces, l'associació de cada Blueprint al seu FileBlueprint corresponent i l'assignació, a cada Blueprint, d'una referència al seu pare.
+
+La unificació de namespaces és el procés més complex, ja que suposa recórrer tots els arxius que continguin declaracions dins d'un mateix namespace i unificar-les en un únic Blueprint. Aquesta unificació es fa amb l'objectiu que tots els elements declarats sota el mateix namespace comparteixin el mateix NamespaceBlueprint com a pare. Tot i aquesta unificació, es conserva per a cada declaració el fitxer d'origen per tal de no perdre aquesta informació.
+
+Finalment, s'executa la resolució de referències. Durant aquest procés, es recorren tots els arxius analitzats i, a partir de les declaracions que contenen (classes, mètodes, structs, etc.), es genera el SymbolKey corresponent. Aquests SymbolKeys són identificadors que permeten identificar de manera única les declaracions dins del projecte. Un cop generats, s'afegeixen a una SymbolTable local o global, depenent de l'àmbit de la declaració.
+
+Un cop inicialitzades les taules, una per arxiu i una altra de global, es procedeix a resoldre les referències. Durant aquest procés, es busquen els Blueprints que contenen un camp TypeReference i s'intenta resoldre a partir del nom del tipus referenciat. En cas de no poder resoldre la referència, aquesta queda sense resoldre i no s'assigna cap Blueprint de destinació. Actualment, només estan suportades les referències a tipus declarats en el codi analitzat. Per tant, els tipus predefinits del llenguatge i els tipus que es podrien obtenir a través d'importacions externes encara no es resolen.
+
+\subsubsection{Mòdul CodeAnalysis}
+El mòdul CodeAnalysis és l'encarregat d'executar els diferents tipus d'anàlisi de codi contemplats en aquest projecte. Actualment, només hi ha la part d'anàlisi de dependències, en la que s'extreuen les dependències, tant locals, és a dir, dintre d'un arxiu com globals, que serien les que involucren més d'un arxiu. Actualment, només es genera el graf de dependències, però s'afegirà també una anàlisi d'impacte, la qual tindrà la funció de, donada una declaració, indicar quins arxius es veuran afectats. A més a més, si hi ha temps es valorarà fer una anàlisi d'acoblament del codi.
+
+En les setmanes vinents es desenvoluparan el control flow graph (cfg) i graf de crides per tal de tenir un mòdul d'anàlisi més complet.
+
+El mòdul actualment segueix l'esquema següent:
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/CodeAnalysis_module.png}
+    \caption{Esquema del mòdul CodeAnalysis.}
+    \label{fig:CodeAnalysis_module}
+\end{figure}
+
+La part d'anàlisi de dependències defineix \texttt{DependencyNode}, \texttt{DependencyEdge}, \texttt{DependencyGraph}, \texttt{FileDependencyGraph} i \texttt{DependencyAnalysisResult} que seria l'output. Aquesta anàlisi es desenvolupa de la següent manera: primer, es construeix un graf independent per a cada fitxer analitzat. El \texttt{DependencyGraphBuilder} recorre recursivament la representació intermèdia i identifica els elements que formen part del graf: tipus compostos, mètodes, funcions, constructors, destructors, camps i propietats. Durant aquest recorregut també es generen les dependències associades, com ara crides entre funcions, ús de tipus, herència, implementació d'interfícies i referències entre elements.
+
+Per cada \texttt{FileBlueprint}, es crea un \texttt{FileDependencyGraph} que conté aquests elements com a \texttt{DependencyNode} i les relacions entre ells com a \texttt{DependencyEdge}. Cada aresta indica el tipus de relació i si es tracta d'una dependència interna al fitxer o externa. Els elements compartits, com ara les declaracions pertanyents a un namespace unificat, s'associen exclusivament al fitxer que els conté, evitant que apareguin en més d'un graf.
+
+A continuació, es construeix el graf global del projecte. Per a això es crea un node per a cada fitxer i s'agreguen els grafs individuals. Les dependències que connecten elements de fitxers diferents es transformen en arestes externes entre els nodes corresponents dels fitxers. Les dependències internes es mantenen dins dels grafs individuals i no es dupliquen al graf global.
+
+Finalment, el resultat s'agrupa dins de \texttt{DependencyAnalysisResult}, que conté el graf global del projecte i la llista de \texttt{FileDependencyGraph}, cadascun dels quals associa un \texttt{FileBlueprint} amb el seu \texttt{DependencyGraph}.
+
+Finalment, el mòdul de tests està encara en versions inicials i, fins a aquest punt, només s'ha utilitzat per a testejar i comprovar el correcte funcionament d'alguns mòduls del projecte. Els tests han estat creats utilitzant la IA generativa (Copilot) i no són definitius ni exhaustius, ja que no estan pensats per a obtenir resultats objectius sobre els quals avaluar el projecte sinó com a eina de desenvolupament per tal de trobar errors i casos no suportats.
+
+\subsection*{Metodologia i eines utilitzades}
+
+La metodologia utilitzada durant aquesta segona fase del desenvolupament ha estat principalment la mateixa que durant la fase anterior. S'ha partit de l'esquema general de l'arquitectura i del codi ja desenvolupat. A mesura que s'han anat desenvolupant els nous mòduls, s'han introduït ajustos i modificacions per millorar la claredat, la modularitat i la comprensió de l'estructura del projecte.
+
+La manera de determinar els canvis que calia realitzar ha consistit a implementar una primera versió de cada funcionalitat i, posteriorment, revisar-ne el disseny per determinar si era prou adequada o si calia introduir-hi modificacions. Aquestes revisions han tingut en compte tant la compatibilitat amb les parts del projecte ja implementades com la facilitat d'incorporar funcionalitats futures que en depenguin.
+
+A més a més, s'han utilitzat els diferents arxius de la carpeta \texttt{code\_samples} per tal d'anar comprovant els resultats obtinguts i veure quins elements encara no tenien suport. Addicionalment, s'ha fet servir la IA per a generar tests per a algunes parts del codi per tal de fer unes proves més precises i testejar un conjunt més ampli de situacions. Aleshores, cada cop que s'introduïa un canvi s'iterava fins que passés tots els tests.
+
+Aquesta metodologia ha permès avançar de manera flexible i adaptar el disseny a les necessitats que han anat sorgint durant el desenvolupament. Tanmateix, també ha comportat haver de revisar constantment algunes decisions inicials i, en conseqüència, ajustar l'arquitectura de forma general.
+
+Un exemple d'aquesta evolució són els Blueprints. En un principi, es va començar per un subconjunt bàsic per a representar les estructures més simples i, posteriorment es van anar ampliant fins a poder representar la majoria dels casos. Una conseqüència d'això es veu en les categories; en un principi no hi havia aquesta divisió, però a l'anar creixent el total de tipus diferents, va ser necessari organitzar-los per tal que l'estructura continués sent intuïtiva.
+
+Un altre exemple del desenvolupament iteratiu el trobem als mappers. Com és lògic, implementar tots els casos en primera instància és molt complicat, ja que és pràcticament impossible tenir al cap totes les combinacions possibles. Aleshores, aquest procés de prova i error va ser el que va permetre tenir una traducció completa de ParsedElement a Blueprint.
+
+Tanmateix, la creació de la classe TypeReference i la seva corresponent resolució de referències, a més de la unificació de namespaces són imprevistos que van anar sorgint i que es van desenvolupar pel fet que eren necessaris per a seguir desenvolupant el projecte, però que la seva necessitat no s'havia tingut en compte en el moment de la planificació dels mòduls. 
+
+Finalment, el codi s'ha desenvolupat seguint les convencions habituals de C\#, procurant que cada classe i component tingui una responsabilitat concreta i que l'acoblament entre les diferents parts del projecte sigui el mínim possible.
+
+Pel que fa a les eines utilitzades, principalment s'ha treballat amb C\# i les seves biblioteques base, així com amb la plataforma Roslyn, per a ampliar el repertori d'elements del llenguatge suportats. També s'ha utilitzat Git com a eina de control de versions, tant per mantenir un historial dels canvis com per facilitar el seguiment de l'evolució del projecte.
+
+Finalment, també s'han utilitzat eines d'assistència basades en intel·ligència artificial, concretament ChatGPT i GitHub Copilot, com a suport durant el desenvolupament, especialment per resoldre dubtes tècnics, valorar alternatives de disseny i facilitar la implementació d'algunes parts del codi, a més de l'elaboració de tests.
+
+ \subsection*{Incidències i dificultats}
+
+Durant aquesta nova etapa del desenvolupament han continuat sorgint diverses incidències i dificultats, principalment relacionades amb la traducció de les estructures sintàctiques a la representació intermèdia, la gestió de les referències entre elements i la preservació de la informació necessària per a les anàlisis posteriors.
+
+En primer lloc, durant la implementació dels mappers s'ha fet evident que la traducció dels elements del parser a la representació intermèdia no sempre és directa. Alguns elements sintàctics contenen informació rellevant distribuïda entre diferents nodes, mentre que d'altres només tenen sentit dins del procés de traducció i no necessiten una representació pròpia dins del model intermedi. Això ha obligat a analitzar amb més detall l'estructura dels elements proporcionats per Roslyn i a determinar quina informació cal conservar, transformar o descartar en cada cas. També s'ha hagut de procurar que aquesta lògica no generi dependències innecessàries entre els mappers i les particularitats del parser.
+
+Una altra dificultat important ha estat determinar com gestionar els elements que encara no disposen d'un mapper específic. Inicialment, aquesta situació podia provocar excepcions i interrompre el procés de traducció. Per evitar-ho, s'ha modificat el comportament del traductor perquè aquests elements es puguin registrar sense impedir el processament de la resta del fitxer. D'aquesta manera, es pot continuar generant la representació intermèdia i, al mateix temps, identificar quines construccions sintàctiques encara requereixen suport. Aquesta solució també facilita ampliar progressivament la cobertura del parser sense haver de disposar d'una implementació completa de tots els mappers des del principi.
+
+Aquest tractament encara implica una cobertura sintàctica incompleta. Quan una construcció no té una representació específica dins del model intermedi, part de la seva informació pot ser omesa o conservar-se només de manera genèrica, cosa que pot impedir-ne l'ús en anàlisis més avançades. Per tant, el \texttt{ElementKind.Unknown} s'utilitza principalment com a mecanisme per continuar processant el fitxer i registrar els elements sense suport, no com a solució definitiva per representar tots els elements possibles.
+
+Durant la construcció de la representació intermèdia també s'ha detectat la necessitat de conservar informació addicional sobre la procedència dels elements. Inicialment, les localitzacions del codi font permetien identificar la posició d'un element, però no necessàriament el fitxer al qual pertanyia. Aquesta limitació es feia especialment evident en treballar amb projectes formats per diversos fitxers. Per aquest motiu, s'ha revisat el model de localitzacions perquè els elements de la representació intermèdia puguin mantenir una referència al fitxer d'origen. A més, durant el procés d'unificació dels namespaces declarats en diferents fitxers, s'ha hagut de tenir especial cura de preservar tant les localitzacions com la identitat dels elements originals.
+
+L'adaptació d'aquestes estructures també ha fet evident que els elements compartits per diversos fitxers poden introduir ambigüitats quan s'associen als grafs d'anàlisi. Per evitar-ho, s'ha revisat la manera com es creen els nodes i les relacions dels grafs perquè les declaracions pertanyents a un namespace unificat es mantinguin associades exclusivament al fitxer que les conté. Aquesta revisió ha estat especialment important per evitar que els elements declarats en un fitxer apareguessin duplicats o es relacionessin incorrectament amb fitxers que no en contenien la declaració.
+
+Una de les dificultats més significatives ha estat el disseny del procés de resolució de referències. Inicialment, es podria haver plantejat resoldre els tipus i les altres referències directament durant la traducció dels elements del parser. Tanmateix, aquesta aproximació presenta limitacions quan els elements referenciats es troben en altres fitxers o encara no han estat processats. Per aquest motiu, s'ha decidit separar la traducció a la representació intermèdia de la resolució de referències, que es durà a terme en una fase posterior amb informació de l'àmbit del projecte. Aquesta separació també permet tractar de manera independent les referències a elements interns i les dependències externes.
+
+Relacionat amb aquesta qüestió, també ha estat necessari definir un mecanisme per identificar els elements de manera inequívoca. Utilitzar únicament el nom d'una declaració no és suficient, ja que diferents elements poden compartir el mateix nom dins d'un projecte. Això ha motivat el disseny d'una estructura d'identificació pròpia, denominada \texttt{SymbolKey}, i d'una taula de símbols que permeti relacionar aquestes identificacions amb els elements corresponents de la representació intermèdia. Durant aquest procés també s'han detectat dificultats relacionades amb la igualtat dels objectes i la identificació dels espais de noms, fet que ha obligat a revisar quina informació havia de formar part de la identitat d'un símbol.
+
+Una limitació relacionada amb la resolució de referències és que, actualment, només es poden resoldre tipus declarats dins dels fitxers analitzats. Les referències a tipus predefinits del llenguatge i les que depenen d'importacions externes continuen sense un símbol de destinació, de manera que no es poden incorporar completament als grafs de dependències. Aquesta limitació és especialment rellevant en projectes reals i constitueix una línia de treball per a les següents fases, en què caldrà ampliar la resolució semàntica sense perdre l'abstracció independent del llenguatge.
+
+Finalment, una altra dificultat ha estat adaptar l'estructura de la representació intermèdia a les necessitats dels processos posteriors. A mesura que s'han anat implementant les funcionalitats, s'ha fet evident que no només calia representar les relacions entre els elements, sinó també facilitar-ne la navegació i la identificació dins de l'estructura del programa. Això ha motivat la incorporació de mecanismes per accedir als elements contenidors i recórrer els seus descendents, així com la implementació d'un procés de postprocessament per unificar determinades estructures que poden aparèixer repartides entre diferents fitxers.
+
+També s'ha identificat que el desenvolupament dels control flow graphs i dels grafs de crides pot comportar dificultats pròpies. Aquestes anàlisis requeriran representar de manera adequada les bifurcacions, els bucles i les sortides excepcionals, així com relacionar les invocacions amb les declaracions corresponents en casos com l'existència de mètodes sobrecarregats o la crida a membres a través de referències que no són resoltes completament. És probable que alguns d'aquests casos obliguin a ampliar o ajustar les estructures actuals de la representació intermèdia.
+
+Pel que fa a la visualització, s'ha implementat una primera exportació de grafs a Mermaid com a prototip funcional. Aquesta representació és útil per examinar els casos petits i comprovar les relacions detectades, però pot perdre llegibilitat quan el nombre de nodes i arestes augmenta. La dificultat de cara a les fases següents serà mantenir una visualització comprensible i útil sense que la complexitat pròpia d'un projecte real impedeixi interpretar els grafs.
+
+D'altra banda, els tests generats i utilitzats durant el desenvolupament han estat especialment útils per detectar casos no suportats i obtenir una retroalimentació ràpida, però no constitueixen una avaluació independent i objectiva de l'eina. Alguns resultats poden haver depès de la interpretació prèvia del comportament que es volia implementar o poden no reflectir totes les construccions d'un projecte real. Aquesta limitació reforça la necessitat d'establir, per a l'avaluació final, casos de prova i resultats esperats definits amb criteris independents.
+
+En conjunt, aquestes dificultats han fet necessari revisar i ampliar alguns aspectes de l'arquitectura inicial, especialment pel que fa a la separació de responsabilitats, la identificació dels elements i la conservació de la informació d'origen. Tot i que aquestes modificacions han incrementat la complexitat de la implementació de la representació intermèdia, també han permès establir una base més adequada per a les següents fases del projecte, en què es desenvoluparan els diferents mecanismes d'anàlisi sobre les estructures generades.
