@@ -16,4 +16,11 @@ benchmark-results/src/Models/User/
   blueprints.txt
   relationships.md
   unsupported.txt
+
+benchmark-results/roslyn/src/Models/User/
+  blueprints.txt
+  relationships.md
+  unsupported.txt
 ```
+
+The folders under `roslyn/` contain the baseline generated with Roslyn.

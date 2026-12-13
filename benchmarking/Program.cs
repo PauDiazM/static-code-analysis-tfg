@@ -56,19 +56,34 @@ List<(string SourceFile, string RelativePath)> sourceFiles = sourceDirectories
     .DistinctBy(item => item.SourceFile, StringComparer.Ordinal)
     .ToList();
 
+Benchmarking.RoslynBaseline.Export(outputDirectory, sourceFiles);
+
 ParserFactory parserFactory = new();
 List<FileBlueprint> files = [];
+List<string> translationErrors = [];
 foreach ((string sourceFile, _) in sourceFiles)
 {
-    ParseResult parseResult = parserFactory.Create(sourceFile).Parse();
-    files.Add(new ParsedResultTranslator().Translate(parseResult));
+    try
+    {
+        ParseResult parseResult = parserFactory.Create(sourceFile).Parse();
+        files.Add(new ParsedResultTranslator().Translate(parseResult));
+    }
+    catch (Exception exception)
+    {
+        translationErrors.Add(
+            $"{sourceFile}: {exception.GetType().Name}: {exception.Message}");
+    }
 }
 
-new PostProcessor().Process(files);
-new ReferenceResolver().Resolve(files);
+if (files.Count > 0)
+{
+    new PostProcessor().Process(files);
+    new ReferenceResolver().Resolve(files);
+}
 
-DependencyAnalysisResult analysis = new DependencyGraphBuilder()
-    .BuildDependencyAnalysis(files);
+DependencyAnalysisResult? analysis = files.Count > 0
+    ? new DependencyGraphBuilder().BuildDependencyAnalysis(files)
+    : null;
 
 foreach ((string sourceFile, string relativePath) in sourceFiles)
 {
@@ -104,7 +119,7 @@ foreach ((string sourceFile, string relativePath) in sourceFiles)
             $"{unknown.NodeKind}: {unknown.Content}");
     }
 
-    FileDependencyGraph? fileGraph = analysis.FileGraphs
+    FileDependencyGraph? fileGraph = analysis?.FileGraphs
         .FirstOrDefault(graph => ReferenceEquals(graph.File, file));
 
     File.WriteAllText(
@@ -122,6 +137,13 @@ foreach ((string sourceFile, string relativePath) in sourceFiles)
                 file.FileName,
                 fileGraph.Graph));
     }
+}
+
+if (translationErrors.Count > 0)
+{
+    File.WriteAllText(
+        Path.Combine(outputDirectory, "translation-errors.txt"),
+        string.Join(Environment.NewLine, translationErrors));
 }
 
 Console.WriteLine($"Benchmark files written to: {outputDirectory}");

@@ -453,3 +453,6 @@ entregues/
 
 # Generated PDF
 *.pdf
+
+# Benchmarking result files
+benchmark-results/
