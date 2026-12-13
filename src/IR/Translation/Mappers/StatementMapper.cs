@@ -29,8 +29,10 @@ public class StatementMapper
     {
         ArgumentNullException.ThrowIfNull(element);
 
-        StatementBlueprint statement = element.Kind switch
+        try
         {
+            StatementBlueprint statement = element.Kind switch
+            {
             ElementKind.Block => MapBlock(element),
             ElementKind.LocalDeclaration or ElementKind.VariableDeclaration
                 => MapVariableDeclaration(element),
@@ -47,10 +49,15 @@ public class StatementMapper
             ElementKind.GlobalStatement => MapGlobalStatement(element),
             _ => throw new NotSupportedException(
                 $"No statement mapper is available for {element.Kind}.")
-        };
+            };
 
-        MapperHelper.SetLocation(statement, element);
-        return statement;
+            MapperHelper.SetLocation(statement, element);
+            return statement;
+        }
+        catch (Exception exception) when (exception is not ParsedElementTranslationException)
+        {
+            throw ParsedElementTranslationException.For(element, exception);
+        }
     }
 
     public BlockStatementBlueprint MapExpressionBody(ParsedElement element)

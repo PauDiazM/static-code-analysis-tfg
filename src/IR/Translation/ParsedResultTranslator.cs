@@ -81,40 +81,49 @@ public class ParsedResultTranslator
 
         foreach (ParsedElement child in result.Root.Children)
         {
-            switch (child.Kind)
+            try
             {
-                case ElementKind.Import:
-                    file.AddImport(_importMapper.Map(child));
-                    break;
+                switch (child.Kind)
+                {
+                    case ElementKind.Import:
+                        file.AddImport(_importMapper.Map(child));
+                        break;
 
-                case ElementKind.Identifier:
-                    break;
-                
-                case ElementKind.GlobalStatement:
-                    file.AddGlobalStatement(_statementMapper.Map(child));
-                    break;
+                    case ElementKind.Identifier:
+                        break;
 
-                default:
-                    Blueprint? declaration = _declarationMapper.Map(child, file);
+                    case ElementKind.GlobalStatement:
+                        file.AddGlobalStatement(_statementMapper.Map(child));
+                        break;
 
-                    if (declaration is null)
-                    {
-                        if(child is UnknownElement unknownElement)
+                    default:
+                        Blueprint? declaration = _declarationMapper.Map(child, file);
+
+                        if (declaration is null)
                         {
-                            file.AddUnsupportedElement(unknownElement);
-                        } 
+                            if(child is UnknownElement unknownElement)
+                            {
+                                file.AddUnsupportedElement(unknownElement);
+                            }
+                            else
+                            {
+                                throw ParsedElementTranslationException.For(
+                                    child,
+                                    new ArgumentException(
+                                        "Declaration cannot be null for a known parsed element."));
+                            }
+                        }
                         else
                         {
-                            throw new ArgumentException(
-                               $"Declaration cannot be null for a known parsed element. Kind: {child.Kind}"
-                            );
-                        }   
-                    }
-                    else
-                    {
-                        file.AddDeclaration(declaration);
-                    }
-                    break;
+                            file.AddDeclaration(declaration);
+                        }
+                        break;
+                }
+            }
+            catch (Exception exception) when (
+                exception is not ParsedElementTranslationException)
+            {
+                throw ParsedElementTranslationException.For(child, exception);
             }
         }
 

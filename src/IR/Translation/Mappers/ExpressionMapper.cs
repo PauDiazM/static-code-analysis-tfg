@@ -20,8 +20,10 @@ public class ExpressionMapper
     {
         ArgumentNullException.ThrowIfNull(element);
 
-        ExpressionBlueprint blueprint = element.Kind switch
+        try
         {
+            ExpressionBlueprint blueprint = element.Kind switch
+            {
             ElementKind.Identifier => MapIdentifier(element),
             ElementKind.PredefinedType => new IdentifierExpressionBlueprint(element.Text),
             ElementKind.GenericName => new IdentifierExpressionBlueprint(
@@ -55,10 +57,15 @@ public class ExpressionMapper
                 or ElementKind.ArrowExpression => MapWrappedExpression(element),
             _ => throw new NotSupportedException(
                 $"No expression mapper is available for {element.Kind}.")
-        };
+            };
 
-        MapperHelper.SetLocation(blueprint, element);
-        return blueprint;
+            MapperHelper.SetLocation(blueprint, element);
+            return blueprint;
+        }
+        catch (Exception exception) when (exception is not ParsedElementTranslationException)
+        {
+            throw ParsedElementTranslationException.For(element, exception);
+        }
     }
 
     public static bool IsExpressionKind(ElementKind kind) =>

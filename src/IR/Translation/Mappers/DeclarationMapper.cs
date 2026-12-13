@@ -34,17 +34,24 @@ public class DeclarationMapper
     {
         ArgumentNullException.ThrowIfNull(element);
 
-        if (element.Kind == ElementKind.Namespace)
+        try
         {
-            return MapNamespace(element, file);
-        }
+            if (element.Kind == ElementKind.Namespace)
+            {
+                return MapNamespace(element, file);
+            }
 
-        if (!_mappers.TryGetValue(element.Kind, out var mapper))
+            if (!_mappers.TryGetValue(element.Kind, out var mapper))
+            {
+                return null;
+            }
+
+            return mapper(element);
+        }
+        catch (Exception exception) when (exception is not ParsedElementTranslationException)
         {
-            return null;
+            throw ParsedElementTranslationException.For(element, exception);
         }
-
-        return mapper(element);
     }
 
     private NamespaceBlueprint MapNamespace(
