@@ -1,7 +1,12 @@
 using System.Text;
 using CodeAnalysis.DependencyAnalysis.Graph;
 using Factories;
+using IR.Blueprints;
+using IR.Blueprints.Callables;
+using IR.Blueprints.Members;
 using IR.Blueprints.Organization;
+using IR.Blueprints.Types;
+using IR.Blueprints.Variables;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
 using Parsers;
@@ -131,11 +136,22 @@ foreach ((string sourceFile, string relativePath) in sourceFiles)
 
     if (fileGraph is not null)
     {
+        List<string> edges = ["from_kind,from,to_kind,to,relation,scope"];
+        foreach (DependencyEdge edge in fileGraph.Graph.Edges)
+        {
+            edges.Add(string.Join(
+                ",",
+                EscapeCsv(DescribeNode(edge.From.Blueprint)),
+                EscapeCsv(GetNodeName(edge.From.Blueprint)),
+                EscapeCsv(DescribeNode(edge.To.Blueprint)),
+                EscapeCsv(GetNodeName(edge.To.Blueprint)),
+                EscapeCsv(edge.Type.ToString()),
+                EscapeCsv(edge.Scope.ToString())));
+        }
+
         File.WriteAllText(
-            Path.Combine(outputFileDirectory, "relationships.md"),
-            new DependencyGraphMermaidExporter().Export(
-                file.FileName,
-                fileGraph.Graph));
+            Path.Combine(outputFileDirectory, "edges.csv"),
+            string.Join(Environment.NewLine, edges) + Environment.NewLine);
     }
 }
 
@@ -147,3 +163,36 @@ if (translationErrors.Count > 0)
 }
 
 Console.WriteLine($"Benchmark files written to: {outputDirectory}");
+
+static string DescribeNode(Blueprint blueprint) =>
+    blueprint switch
+    {
+        FileBlueprint => "File",
+        CompoundTypeBlueprint => "Type",
+        MethodBlueprint => "Method",
+        ConstructorBlueprint => "Constructor",
+        DestructorBlueprint => "Destructor",
+        FunctionBlueprint => "Function",
+        FieldBlueprint => "Field",
+        PropertyBlueprint => "Property",
+        ParameterBlueprint => "Parameter",
+        NamespaceBlueprint => "Namespace",
+        ImportBlueprint => "Import",
+        _ => blueprint.GetType().Name
+    };
+
+static string GetNodeName(Blueprint blueprint) =>
+    blueprint switch
+    {
+        NamedBlueprint named => named.Name,
+        FileBlueprint file => file.FileName,
+        _ => blueprint.GetType().Name
+    };
+
+static string EscapeCsv(string value) =>
+    value.Contains(',') ||
+    value.Contains('"') ||
+    value.Contains('\r') ||
+    value.Contains('\n')
+        ? "\"" + value.Replace("\"", "\"\"") + "\""
+        : value;

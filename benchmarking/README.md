@@ -14,7 +14,7 @@ extension. For example, `src/Models/User.cs` produces:
 ```text
 benchmark-results/src/Models/User/
   blueprints.txt
-  relationships.md
+  edges.csv
   unsupported.txt
 
 benchmark-results/roslyn/src/Models/User/
