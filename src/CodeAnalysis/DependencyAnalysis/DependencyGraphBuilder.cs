@@ -18,13 +18,13 @@ public class DependencyGraphBuilder
     public DependencyAnalysisResult BuildDependencyAnalysis(
         IEnumerable<FileBlueprint> files)
     {
-        List<FileDependencyGraph> fileGraphs = BuildFileDependencyGraphs(files);
-        DependencyGraph projectGraph = BuildProjectGraph(fileGraphs);
+        List<CompositeDependencyNode> fileNodes = BuildFileDependencyNodes(files);
+        DependencyGraph projectGraph = BuildProjectGraph(fileNodes);
 
-        return new DependencyAnalysisResult(projectGraph, fileGraphs);
+        return new DependencyAnalysisResult(projectGraph);
     }
 
-    private List<FileDependencyGraph> BuildFileDependencyGraphs(
+    private List<CompositeDependencyNode> BuildFileDependencyNodes(
         IEnumerable<FileBlueprint> files)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -33,83 +33,41 @@ public class DependencyGraphBuilder
         dependencies.Clear();
         nodeLUT.Clear();
         
-        List<DependencyGraph> graphs = new();
+        List<CompositeDependencyNode> fileNodes = new();
+        HashSet<string> paths = new(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal);
 
         foreach (FileBlueprint file in fileList)
         {
-            graphs.Add(InitializeGraph(file));
+            string path = Path.GetFullPath(file.FilePath);
+            if (!paths.Add(path))
+            {
+                throw new ArgumentException(
+                    $"A dependency graph for '{path}' already exists.", nameof(files));
+            }
+
+            fileNodes.Add(InitializeFileNode(file));
         }
 
-        for (int index = graphs.Count - 1; index >= 0; index--)
-        {
-            InitializeEdges(graphs[index]);
-        }
+        InitializeEdges();
 
-        return fileList
-            .Zip(graphs, (file, graph) => new FileDependencyGraph(file, graph))
-            .ToList();
+        return fileNodes;
     }
 
     private static DependencyGraph BuildProjectGraph(
-        IReadOnlyList<FileDependencyGraph> fileGraphs)
+        IReadOnlyList<CompositeDependencyNode> fileNodes)
     {
         DependencyGraph projectGraph = new();
-        Dictionary<FileBlueprint, DependencyNode> fileNodes =
-            new(ReferenceEqualityComparer.Instance);
-        Dictionary<Blueprint, FileBlueprint> owningFileByNodeBlueprint =
-            new(ReferenceEqualityComparer.Instance);
 
-        foreach (FileDependencyGraph fileGraph in fileGraphs)
+        foreach (CompositeDependencyNode fileNode in fileNodes)
         {
-            DependencyNode fileNode = new DependencyNode(fileGraph.File);
-            fileNodes.Add(fileGraph.File, fileNode);
             projectGraph.AddNode(fileNode);
-
-            foreach (DependencyNode node in fileGraph.Graph.Nodes)
+            foreach(var edge in fileNode.ChildGraph.Edges)
             {
-                if (owningFileByNodeBlueprint.TryGetValue(
-                        node.Blueprint,
-                        out FileBlueprint? existingFile) &&
-                    !ReferenceEquals(existingFile, fileGraph.File))
+                if(edge.Scope == DependencyEdgeScope.External)
                 {
-                    throw new InvalidOperationException(
-                        $"A declaration was assigned to more than one file graph: " +
-                        $"{node.Blueprint.GetType().Name} '{node.Blueprint.Id}' " +
-                        $"in '{existingFile.FileName}' and '{fileGraph.File.FileName}'.");
-                }
-
-                owningFileByNodeBlueprint[node.Blueprint] = fileGraph.File;
-            }
-        }
-
-        HashSet<(FileBlueprint Source, FileBlueprint Target, DependencyEdgeType Type)>
-            addedEdges = [];
-
-        foreach (FileDependencyGraph fileGraph in fileGraphs)
-        {
-            foreach (DependencyEdge edge in fileGraph.Graph.Edges)
-            {
-                if (!owningFileByNodeBlueprint.TryGetValue(
-                        edge.To.Blueprint,
-                        out FileBlueprint? targetFile))
-                {
-                    throw new InvalidOperationException(
-                        $"No file graph owns dependency target '{edge.To.Blueprint.GetType().Name}'.");
-                }
-
-                if (ReferenceEquals(fileGraph.File, targetFile))
-                {
-                    continue;
-                }
-
-                var edgeKey = (fileGraph.File, targetFile, edge.Type);
-                if (addedEdges.Add(edgeKey))
-                {
-                    projectGraph.AddEdge(new DependencyEdge(
-                        fileNodes[fileGraph.File],
-                        fileNodes[targetFile],
-                        edge.Type,
-                        DependencyEdgeScope.External));
+                    projectGraph.AddEdge(edge);
                 }
             }
         }
@@ -117,17 +75,17 @@ public class DependencyGraphBuilder
         return projectGraph;
     }
 
-    private DependencyGraph InitializeGraph(FileBlueprint file)
+    private CompositeDependencyNode InitializeFileNode(FileBlueprint file)
     {
-        DependencyGraph graph = new DependencyGraph();
-        RecursivelyInitializeChildNodes(file, graph, null, false, file);
+        CompositeDependencyNode node = new CompositeDependencyNode(file, null);
+        RecursivelyInitializeChildNodes(file, node, null, false, file);
 
-        return graph;
+        return node;
     }
     
     private void RecursivelyInitializeChildNodes(
         Blueprint blueprint,
-        DependencyGraph graph,
+        CompositeDependencyNode compositeNode,
         Blueprint? dependencySource,
         bool includeGlobalStructure = false,
         FileBlueprint? ownerFile = null)
@@ -165,6 +123,7 @@ public class DependencyGraphBuilder
                 childDependencySource = child;
             }
 
+            CompositeDependencyNode childContainer = compositeNode;
             switch(child)
             {
                 // Add nodes that define a type/callable
@@ -185,26 +144,26 @@ public class DependencyGraphBuilder
                             DependencyEdgeType.Inherits);
                     }
 
-                    AddNode(compoundType, graph);
+                    childContainer = AddCompositeNode(compoundType, compositeNode);
                     break;
                 case MethodBlueprint method:
-                    AddNode(method, graph);
+                    childContainer = AddCompositeNode(method, compositeNode);
                     break;
                 case FunctionBlueprint function:
-                    AddNode(function, graph);
+                    childContainer = AddCompositeNode(function, compositeNode);
                     break;
                 case ConstructorBlueprint constructor:
-                    AddNode(constructor, graph);
+                    childContainer = AddCompositeNode(constructor, compositeNode);
                     break;
                 case DestructorBlueprint destructor:
-                    AddNode(destructor, graph);
+                    childContainer = AddCompositeNode(destructor, compositeNode);
                     break;
                 case FieldBlueprint field:
-                    AddNode(field, graph);
+                    AddNode(field, compositeNode);
                     AddTypeDependency(childDependencySource, field.Type);
                     break;
                 case PropertyBlueprint property:
-                    AddNode(property, graph);
+                    childContainer = AddCompositeNode(property, compositeNode);
                     AddTypeDependency(childDependencySource, property.Type);
                     break;
                 case SwitchExpressionArmBlueprint switchArm:
@@ -216,7 +175,7 @@ public class DependencyGraphBuilder
                 case StatementBlueprint statement:
                     if (childIsGlobalStructure)
                     {
-                        AddNode(statement, graph);
+                        childContainer = AddCompositeNode(statement, compositeNode);
                     }
                     break;
                 
@@ -267,7 +226,7 @@ public class DependencyGraphBuilder
                 case VariableBlueprint variable:
                     if (childIsGlobalStructure)
                     {
-                        AddNode(variable, graph);
+                        AddNode(variable, compositeNode);
                     }
                     AddTypeDependency(dependencySource, variable.Type);
                     break;
@@ -275,22 +234,44 @@ public class DependencyGraphBuilder
 
             RecursivelyInitializeChildNodes(
                 child,
-                graph,
+                childContainer,
                 childDependencySource,
                 childIsGlobalStructure,
                 ownerFile);
         }
     }
 
-    private void AddNode(Blueprint blueprint, DependencyGraph graph)
+    private void AddNode(Blueprint blueprint, CompositeDependencyNode compositeNode)
     {
         if (!nodeLUT.TryGetValue(blueprint, out var node))
         {
-            node = new DependencyNode(blueprint);
+            node = new DependencyNode(blueprint, compositeNode);
             nodeLUT.Add(blueprint, node);
         }
+        else if (!ReferenceEquals(node.Parent, compositeNode))
+        {
+            throw new InvalidOperationException(
+                $"A declaration was assigned to more than one graph: '{blueprint.GetType().Name}' '{blueprint.Id}'.");
+        }
 
-        graph.AddNode(node);
+        compositeNode.ChildGraph.AddNode(node);
+    }
+
+    private CompositeDependencyNode AddCompositeNode(Blueprint blueprint, CompositeDependencyNode compositeNode)
+    {
+        if (!nodeLUT.TryGetValue(blueprint, out var node))
+        {
+            node = new CompositeDependencyNode(blueprint, compositeNode);
+            nodeLUT.Add(blueprint, node);
+        }
+        else if (!ReferenceEquals(node.Parent, compositeNode) || node is not CompositeDependencyNode)
+        {
+            throw new InvalidOperationException(
+                $"A declaration was assigned to more than one graph: '{blueprint.GetType().Name}' '{blueprint.Id}'.");
+        }
+
+        compositeNode.ChildGraph.AddNode(node);
+        return (CompositeDependencyNode)node;
     }
 
     private void AddTypeDependency(
@@ -341,19 +322,14 @@ public class DependencyGraphBuilder
         memberAccessExpression.Parent is InvocationExpressionBlueprint invocation &&
         ReferenceEquals(invocation.Target, memberAccessExpression);
 
-    private void InitializeEdges(DependencyGraph graph)
+    private void InitializeEdges()
     {
-        while (dependencies.TryPeek(out var dependency))
+        while (dependencies.TryPop(out var dependency))
         {
             if (!nodeLUT.TryGetValue(dependency.Source, out var sourceNode))
             {
                 throw new InvalidOperationException(
                     $"No graph node was created for dependency source '{dependency.Source.GetType().Name}'.");
-            }
-
-            if (!graph.Nodes.Contains(sourceNode))
-            {
-                return;
             }
 
             if (!nodeLUT.TryGetValue(dependency.Target, out var targetNode))
@@ -362,15 +338,41 @@ public class DependencyGraphBuilder
                     $"No graph node was created for dependency target '{dependency.Target.GetType().Name}'.");
             }
 
-            dependencies.Pop();
-            graph.AddEdge(new DependencyEdge(
+            DependencyEdge edge = new DependencyEdge(
                 sourceNode,
                 targetNode,
                 dependency.Type,
-                graph.Nodes.Contains(targetNode)
+                ReferenceEquals(GetFileNode(sourceNode), GetFileNode(targetNode))
                     ? DependencyEdgeScope.Internal
-                    : DependencyEdgeScope.External));
+                    : DependencyEdgeScope.External);
+
+            RecursivelyAddEdge(edge, sourceNode.Parent);
         }
+    }
+
+    private static DependencyNode GetFileNode(DependencyNode node)
+    {
+        while (node.Parent is not null)
+        {
+            node = node.Parent;
+        }
+
+        return node;
+    }
+
+    private void RecursivelyAddEdge(DependencyEdge edge, DependencyNode? sourceNode)
+    {
+        if (sourceNode == null)
+        {
+            return;
+        }
+
+        if (sourceNode is  not CompositeDependencyNode compositeNode)
+            throw new ArgumentException(
+                $"Expected a composite dependency node, but got '{sourceNode.GetType().Name}'.");
+
+        compositeNode.ChildGraph.AddEdge(edge);
+        RecursivelyAddEdge(edge, compositeNode.Parent);
     }
 
     private sealed record PendingDependency(
