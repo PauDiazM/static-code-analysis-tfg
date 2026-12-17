@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../src/src.csproj" />
+    <ProjectReference Include="../../../benchmarking/Benchmarking.csproj" />
   </ItemGroup>
 </Project>
