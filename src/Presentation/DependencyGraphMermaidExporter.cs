@@ -17,13 +17,68 @@ public sealed class DependencyGraphMermaidExporter
 
         List<(string Title, DependencyGraph Graph)> graphs =
         [
-            ("Project overview", analysis.ProjectGraph)
+            ("Project overview", CreateProjectOverview(analysis.ProjectGraph))
         ];
         graphs.AddRange(
-            analysis.FileGraphs.Select(fileGraph =>
-                (fileGraph.File.FileName, fileGraph.Graph)));
+            analysis.ProjectGraph.Nodes
+                .OfType<CompositeDependencyNode>()
+                .Where(node => node.Blueprint is FileBlueprint)
+                .Select(node =>
+                    (((FileBlueprint)node.Blueprint).Name, Flatten(node.ChildGraph))));
 
         return Export(graphs);
+    }
+
+    private static DependencyGraph CreateProjectOverview(DependencyGraph projectGraph)
+    {
+        DependencyGraph overview = new();
+        foreach (DependencyNode node in projectGraph.Nodes)
+        {
+            overview.AddNode(node);
+        }
+
+        foreach (DependencyEdge edge in projectGraph.Edges
+                     .DistinctBy(edge => (GetRoot(edge.From), GetRoot(edge.To), edge.Type)))
+        {
+            overview.AddEdge(new DependencyEdge(
+                GetRoot(edge.From), GetRoot(edge.To), edge.Type, edge.Scope));
+        }
+
+        return overview;
+    }
+
+    private static DependencyNode GetRoot(DependencyNode node)
+    {
+        while (node.Parent is not null)
+        {
+            node = node.Parent;
+        }
+
+        return node;
+    }
+
+    private static DependencyGraph Flatten(DependencyGraph graph)
+    {
+        DependencyGraph flattened = new();
+        AddNodes(graph);
+        foreach (DependencyEdge edge in graph.Edges)
+        {
+            flattened.AddEdge(edge);
+        }
+
+        return flattened;
+
+        void AddNodes(DependencyGraph current)
+        {
+            foreach (DependencyNode node in current.Nodes)
+            {
+                flattened.AddNode(node);
+                if (node is CompositeDependencyNode composite)
+                {
+                    AddNodes(composite.ChildGraph);
+                }
+            }
+        }
     }
 
     public string Export(string title, DependencyGraph graph)
@@ -208,7 +263,7 @@ public sealed class DependencyGraphMermaidExporter
         string name = node.Blueprint is NamedBlueprint namedBlueprint
             ? namedBlueprint.Name
             : node.Blueprint is FileBlueprint fileBlueprint
-                ? fileBlueprint.FileName
+                ? fileBlueprint.Name
                 : node.Blueprint.GetType().Name;
 
         return $"{kind}: {name}";

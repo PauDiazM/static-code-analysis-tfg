@@ -24,7 +24,7 @@ public class FileBlueprintConsolePrinter
         AppendLine(
             builder,
             0,
-            $"{FormatLabelValue("File", file.FileName)}{GetLocationInfo(file)}");
+            $"{FormatLabelValue("File", file.Name)}{GetLocationInfo(file)}");
         AppendLine(builder, 1, FormatLabelValue("Path", file.FilePath));
         AppendLine(builder, 1, FormatLabelValue("Language", file.LanguageId.ToString()));
 

@@ -1,5 +1,3 @@
-using System.Collections.ObjectModel;
-
 namespace CodeAnalysis.DependencyAnalysis.Graph;
 
 public sealed class DependencyAnalysisResult

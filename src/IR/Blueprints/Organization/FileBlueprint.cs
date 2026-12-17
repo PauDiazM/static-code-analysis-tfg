@@ -4,7 +4,7 @@ using Parsers;
 
 namespace IR.Blueprints.Organization;
 
-public class FileBlueprint : Blueprint
+public class FileBlueprint : NamedBlueprint
 {
     private readonly List<ImportBlueprint> _imports = [];
     private readonly List<Blueprint> _declarations = [];
@@ -14,18 +14,15 @@ public class FileBlueprint : Blueprint
 
     public FileBlueprint(
         string filePath,
-        Language languageId)
+        Language languageId) : base(Path.GetFileName(filePath))
     {
         FilePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
         LanguageId = languageId;
-        FileName = Path.GetFileName(filePath);
     }
 
     public string FilePath { get; }
 
     public Language LanguageId { get; }
-
-    public string FileName { get; }
 
     public IReadOnlyList<ImportBlueprint> Imports => _imports.AsReadOnly();
 

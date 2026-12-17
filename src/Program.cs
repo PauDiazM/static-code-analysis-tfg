@@ -6,6 +6,7 @@ using CodeAnalysis.DependencyAnalysis.Graph;
 using IR.Blueprints.Organization;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
+using CodeAnalysis.DependencyAnalysis.ImpactAnalysis;
 
 string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));
@@ -83,7 +84,7 @@ new ReferenceResolver().Resolve(files);
 
 foreach (FileBlueprint file in files)
 {
-    Console.WriteLine($"\n=== IR: {file.FileName} ===");
+    Console.WriteLine($"\n=== IR: {file.Name} ===");
     new FileBlueprintConsolePrinter().Print(file);
 }
 
@@ -97,3 +98,6 @@ File.WriteAllText(
 
 Console.WriteLine($"\nDependency graphs exported to: {graphPath}");
 Console.WriteLine("Open the Markdown preview to view the diagrams.");
+
+ChangeImpactAnalyzer impactAnalyzer = new(analysis.ProjectGraph);
+impactAnalyzer.ImpactAnalysis();
