@@ -48,7 +48,7 @@ public class ChangeImpactAnalyzer
     {
         while(node.Parent != null)
         {
-            if(node.Parent is CompositeDependencyNode compositeNode)
+            if(node.Parent is CompositeDependencyNode compositeNode && compositeNode.Blueprint is FileBlueprint)
             {
                 return compositeNode;
             }
