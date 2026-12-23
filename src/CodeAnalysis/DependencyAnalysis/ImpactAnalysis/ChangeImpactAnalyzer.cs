@@ -1,5 +1,6 @@
 using CodeAnalysis.DependencyAnalysis.Graph;
 using IR.Blueprints;
+using IR.Blueprints.Organization;
 
 namespace CodeAnalysis.DependencyAnalysis.ImpactAnalysis;
 
@@ -7,7 +8,7 @@ public class ChangeImpactAnalyzer
 {
     private Dictionary<Type, List<DependencyNode>> _dependencyNodesByType = new();
 
-    private Dictionary<DependencyNode, ImpactAnalysisResult> _directImpactAnalysisResults = new();
+    private Dictionary<DependencyNode, DirectImpactAnalysisResult> _directImpactAnalysisResults = new();
 
     private void Initialize()
     {
@@ -108,16 +109,19 @@ public class ChangeImpactAnalyzer
     private void AnalyzeDirectImpact(DependencyNode node)
     {
         // Analyze local (same file) dependencies impacting the given node
-        CompositeDependencyNode file = GetContainingFile(node);
-        foreach(var edge in file.ChildGraph.Edges)
+        if(node.Blueprint is not FileBlueprint)
         {
-            if(ReferenceEquals(edge.To, node))
+            CompositeDependencyNode file = GetContainingFile(node);
+            foreach(var edge in file.ChildGraph.Edges)
             {
-                if(!_directImpactAnalysisResults.ContainsKey(node))
+                if(ReferenceEquals(edge.To, node))
                 {
-                    _directImpactAnalysisResults[node] = new ImpactAnalysisResult(node);
+                    if(!_directImpactAnalysisResults.ContainsKey(node))
+                    {
+                        _directImpactAnalysisResults[node] = new DirectImpactAnalysisResult(node);
+                    }
+                    _directImpactAnalysisResults[node].AddDependencyRelation(edge.From, edge, ImpactType.Direct);
                 }
-                _directImpactAnalysisResults[node].AddDependencyRelation(edge.From, edge, ImpactType.Direct);
             }
         }
 
@@ -128,7 +132,7 @@ public class ChangeImpactAnalyzer
             {
                 if(!_directImpactAnalysisResults.ContainsKey(node))
                 {
-                    _directImpactAnalysisResults[node] = new ImpactAnalysisResult(node);
+                    _directImpactAnalysisResults[node] = new DirectImpactAnalysisResult(node);
                 }
                 _directImpactAnalysisResults[node].AddDependencyRelation(edge.From, edge, ImpactType.Direct);
             }
@@ -137,15 +141,8 @@ public class ChangeImpactAnalyzer
         Console.WriteLine("Direct impact analysis results: ");
         if (_directImpactAnalysisResults.ContainsKey(node))
         {
-            var result = _directImpactAnalysisResults[node];
-            foreach (var relation in result.DependencyRelations)
-            {
-                if(relation.Edge.From.Blueprint is NamedBlueprint namedFrom
-                    && relation.Edge.To.Blueprint is NamedBlueprint namedTo)
-                {
-                    Console.WriteLine($"{namedFrom.Name} -> {namedTo.Name} ({relation.ImpactType})");
-                }
-            }
+            DirectImpactAnalysisResult result = _directImpactAnalysisResults[node];
+            result.PrintDirectImpactAnalysisResult();
         }
     }
 
