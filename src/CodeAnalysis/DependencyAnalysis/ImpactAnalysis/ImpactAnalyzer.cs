@@ -114,7 +114,48 @@ public sealed class ImpactAnalyzer
             }
         }
 
-        return new ImpactAnalysisResult(impactGraph, node);
+        ImpactAnalysisResult result = new ImpactAnalysisResult(impactGraph, node);
+
+        CalculateTransitiveImpactPaths(result);
+
+        return result;
+    }
+
+    private void CalculateTransitiveImpactPaths(ImpactAnalysisResult result)
+    {
+        HashSet<DependencyNode> visited = new() { result.TargetNode };
+        foreach (var edge in result.ImpactGraph.Edges.Where(edge => edge.To == result.TargetNode))
+        {
+            if (!visited.Add(edge.From))
+                continue;
+
+            List<DependencyEdge> path = new() { edge };
+            CalculateTransitiveImpactPathsRecursive(result, path, edge.From, visited);
+            visited.Remove(edge.From);
+        }
+    }
+
+    private void CalculateTransitiveImpactPathsRecursive(
+        ImpactAnalysisResult result,
+        List<DependencyEdge> currentPath,
+        DependencyNode currentNode,
+        HashSet<DependencyNode> visited)
+    {
+        bool extended = false;
+        foreach (var edge in result.ImpactGraph.Edges.Where(edge => edge.To == currentNode))
+        {
+            if (!visited.Add(edge.From))
+                continue;
+
+            extended = true;
+            currentPath.Add(edge);
+            CalculateTransitiveImpactPathsRecursive(result, currentPath, edge.From, visited);
+            currentPath.RemoveAt(currentPath.Count - 1);
+            visited.Remove(edge.From);
+        }
+
+        if (!extended && currentPath.Count > 1)
+            result.AddTransitiveImpactPath(new List<DependencyEdge>(currentPath));
     }
 
     private List<DependencyEdge> GetAllDirectEdges(DependencyNode node)
