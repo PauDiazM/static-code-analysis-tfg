@@ -16,7 +16,7 @@ public enum DependencyEdgeScope
     External
 }
 
-public class DependencyEdge
+public record DependencyEdge
 {
     public DependencyNode From { get; init; }
     public DependencyNode To { get; init; }

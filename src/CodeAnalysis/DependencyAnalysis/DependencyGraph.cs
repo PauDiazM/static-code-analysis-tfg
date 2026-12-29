@@ -2,18 +2,20 @@ namespace CodeAnalysis.DependencyAnalysis.Graph;
 
 public class DependencyGraph
 {
-    public HashSet<DependencyNode> Nodes { get; } = new HashSet<DependencyNode>();
+    public HashSet<DependencyNode> _nodes { get; } = new HashSet<DependencyNode>();
 
-    public List<DependencyEdge> Edges { get; } = new List<DependencyEdge>();
+    public HashSet<DependencyEdge> _edges { get; } = new HashSet<DependencyEdge>();
 
-    public void AddNode(DependencyNode node)
+    public IReadOnlyCollection<DependencyNode> Nodes => _nodes;
+    public IReadOnlyCollection<DependencyEdge> Edges => _edges;
+
+    public bool AddNode(DependencyNode node)
     {
-        Nodes.Add(node);
+        return _nodes.Add(node);
     }
 
-    public void AddEdge(DependencyEdge edge)
+    public bool AddEdge(DependencyEdge edge)
     {
-        Edges.Add(edge);
+        return _edges.Add(edge);
     }
-
 }
