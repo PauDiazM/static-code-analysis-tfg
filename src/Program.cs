@@ -6,7 +6,7 @@ using CodeAnalysis.DependencyAnalysis.Graph;
 using IR.Blueprints.Organization;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
-using CodeAnalysis.DependencyAnalysis.ImpactAnalysis;
+using CodeAnalysis.ImpactAnalysis;
 
 string examplesDirectory = Path.GetFullPath(
     Path.Combine(AppContext.BaseDirectory, "../../../../code_samples/examples"));
@@ -99,5 +99,6 @@ File.WriteAllText(
 Console.WriteLine($"\nDependency graphs exported to: {graphPath}");
 Console.WriteLine("Open the Markdown preview to view the diagrams.");
 
-ChangeImpactAnalyzer impactAnalyzer = new(analysis.ProjectGraph);
-impactAnalyzer.ImpactAnalysis();
+ImpactAnalyzer impactAnalyzer = new(analysis.ProjectGraph);
+ImpactAnalysisResult impactResult = impactAnalyzer.AnalyzeImpact();
+impactResult.PrintImpactAnalysisResult();
