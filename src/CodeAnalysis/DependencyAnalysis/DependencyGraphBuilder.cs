@@ -190,14 +190,22 @@ public class DependencyGraphBuilder
                     }
                     break;
                 case ObjectCreationExpressionBlueprint objectCreationExpression:
-                    if (dependencySource is not null)
+                    LocalVariableBlueprint? initializedVariable =
+                        blueprint is LocalVariableBlueprint local &&
+                        ReferenceEquals(local.InitialValue, objectCreationExpression)
+                            ? local
+                            : null;
+                    Blueprint? creationSource = initializedVariable ?? dependencySource;
+                    if (creationSource is not null)
                     {
                         if (objectCreationExpression.InstantiatedType is
                             NamedTypeReference creationTypeReference &&
-                            creationTypeReference.ResolvedType is not null)
+                            creationTypeReference.ResolvedType is not null &&
+                            !(initializedVariable?.Type is NamedTypeReference declaredType &&
+                              ReferenceEquals(declaredType.ResolvedType, creationTypeReference.ResolvedType)))
                         {
                             dependencies.Push(new PendingDependency(
-                                dependencySource,
+                                creationSource,
                                 creationTypeReference.ResolvedType,
                                 DependencyEdgeType.Uses));
                         }
@@ -205,7 +213,7 @@ public class DependencyGraphBuilder
                         if (objectCreationExpression.Constructor is not null)
                         {
                             dependencies.Push(new PendingDependency(
-                                dependencySource,
+                                creationSource,
                                 objectCreationExpression.Constructor,
                                 DependencyEdgeType.Calls));
                         }
@@ -223,12 +231,27 @@ public class DependencyGraphBuilder
                             DependencyEdgeType.References));
                     }
                     break;
+                case LocalVariableBlueprint localVariable:
+                    AddNode(localVariable, compositeNode);
+                    AddTypeDependency(localVariable, localVariable.Type);
+                    break;
+                case ParameterBlueprint parameter:
+                    AddNode(parameter, compositeNode);
+                    AddTypeDependency(dependencySource, parameter.Type);
+                    break;
                 case VariableBlueprint variable:
-                    if (childIsGlobalStructure)
-                    {
-                        AddNode(variable, compositeNode);
-                    }
                     AddTypeDependency(dependencySource, variable.Type);
+                    break;
+                case IdentifierExpressionBlueprint identifier:
+                    if(dependencySource is not null &&
+                        identifier.Declaration is not null &&
+                        IsGraphNode(identifier.Declaration))
+                    {
+                        dependencies.Push(new PendingDependency(
+                            dependencySource,
+                            identifier.Declaration,
+                            DependencyEdgeType.References));
+                    }
                     break;
             }
 
@@ -314,7 +337,8 @@ public class DependencyGraphBuilder
             ConstructorBlueprint or
             DestructorBlueprint or
             FieldBlueprint or
-            PropertyBlueprint;
+            PropertyBlueprint or
+            VariableBlueprint;
 
     private static bool IsInvokedCallableMember(
         MemberAccessExpressionBlueprint memberAccessExpression) =>
