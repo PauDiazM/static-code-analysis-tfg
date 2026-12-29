@@ -13,4 +13,9 @@ public class ArrayTypeReference : TypeReference
     public TypeReference ElementType { get; }
 
     public int Rank { get; }
+
+    public override string PrintType()
+    {
+        return $"{ElementType.PrintType()}[{new string(',', Rank - 1)}]{(IsNullable ? "?" : "")}";
+    }
 }

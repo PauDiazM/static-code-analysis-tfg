@@ -1,4 +1,3 @@
-using IR.Blueprints;
 using IR.Blueprints.Callables;
 using IR.Blueprints.Members;
 using IR.Blueprints.References;
@@ -73,6 +72,11 @@ public class CompoundTypeBlueprint : TypeBlueprint
         {
             yield return destructor;
         }
+    }
+
+    public override string PrintLabel()
+    {
+        return $"{Kind} {Name}";
     }
 
     public void AddMethod(MethodBlueprint method) => AddMember(_methods, method, nameof(method));

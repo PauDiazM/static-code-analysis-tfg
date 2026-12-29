@@ -1,4 +1,3 @@
-using IR.Blueprints;
 namespace IR.Blueprints.Organization;
 
 public class ImportBlueprint : Blueprint
@@ -18,4 +17,8 @@ public class ImportBlueprint : Blueprint
 
     public bool IsStatic { get; set; }
 
+    public override string PrintLabel()
+    {
+        return Alias is not null ? $"{ImportedName} as {Alias}" : ImportedName;
+    }
 }

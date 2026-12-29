@@ -8,4 +8,9 @@ public abstract class NamedBlueprint : Blueprint
     }
 
     public string Name { get; }
+
+    public override string PrintLabel()
+    {
+        return $"{GetType().Name}: {Name}";
+    }
 }

@@ -12,4 +12,9 @@ public class NamedTypeReference : TypeReference
     public string Name { get; }
 
     public CompoundTypeBlueprint? ResolvedType { get; set; }
+
+    public override string PrintType()
+    {
+        return $"{Name}{(IsNullable ? "?" : "")}";
+    }
 }

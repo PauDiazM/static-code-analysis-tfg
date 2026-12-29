@@ -1,4 +1,3 @@
-using IR.Blueprints;
 using IR.Blueprints.Expressions;
 using IR.Blueprints.References;
 
@@ -26,6 +25,11 @@ public abstract class VariableBlueprint : NamedBlueprint
         {
             yield return InitialValue;
         }
+    }
+
+    public override string PrintLabel()
+    {
+        return $"{Type.PrintType()} {Name}";
     }
 
     public void AddModifier(string modifier)

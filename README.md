@@ -25,6 +25,8 @@ The C# parser uses Roslyn internally and maps its syntax tree to the common mode
 Property write accessors are exposed through `PropertyBlueprint.Setter`. Check their `AccessorKind` to distinguish `Set` from `Init`.
 Throw expressions preserve their exception expression. Switch expressions preserve their input, ordered arms, optional guards and results. Arm patterns retain their source text and expose type and constant-expression references for the existing resolver; pattern variable bindings and property-pattern members are not resolved.
 
+`Blueprint.PrintLabel()` and `TypeReference.PrintType()` return formatted strings without writing to the console.
+
 ## Dependency graph
 
 The project graph contains one composite node per file. Composite nodes contain the nodes declared inside them; leaf nodes have no child graph. Dependency edges retain their original endpoints and are propagated from the source node's containing graph to each ancestor through the file graph. Their scope is internal or external relative to the file, and the project graph contains the external edges from all files. The Mermaid project overview summarizes these edges between files, while each file diagram displays its nested nodes and original edges.

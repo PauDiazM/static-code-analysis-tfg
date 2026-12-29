@@ -14,5 +14,10 @@ public abstract class Blueprint
     }
 
     public Blueprint? Parent { get; set; }
+
+    public virtual string PrintLabel()
+    {
+        return GetType().Name;
+    }
     
 }

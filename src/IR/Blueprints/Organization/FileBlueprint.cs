@@ -65,6 +65,11 @@ public class FileBlueprint : NamedBlueprint
         }
     }
 
+    public override string PrintLabel()
+    {
+        return FilePath;
+    }
+
     public void AddImport(ImportBlueprint import) => AddUnique(_imports, import, nameof(import));
 
     public void AddDeclaration(Blueprint declaration) =>
