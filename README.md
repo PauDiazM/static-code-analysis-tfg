@@ -33,7 +33,7 @@ The project graph contains one composite node per file. Composite nodes contain 
 
 Local variables have their own nodes and type dependencies. A direct object-creation initializer adds its constructor call and instantiated-type dependency to the variable; identical declared and instantiated type dependencies are represented once. Other initializer dependencies remain attributed to the enclosing callable or global statement.
 
-After building the graph, the console application prompts for a blueprint type and node to analyze. Nodes are identified by their enclosing declarations and file name. The impact analyzer follows incoming dependencies with breadth-first search, producing a graph of directly and transitively affected nodes while preserving cycles and alternative paths. The current console result prints only direct impacts. Selecting a file analyzes dependencies targeting the file node itself, not an aggregate of its declarations.
+After building the graph, the console application prompts for a blueprint type and node to analyze. Nodes are identified by their enclosing declarations and file name. The impact analyzer follows incoming dependencies with breadth-first search, producing a graph of directly and transitively affected nodes while preserving cycles and alternative paths. The console result prints direct impacts and transitive paths without repeating nodes within each path. Selecting a file analyzes dependencies targeting the file node itself, not an aggregate of its declarations.
 
 ## Repository Structure
 
