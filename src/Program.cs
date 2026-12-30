@@ -99,6 +99,6 @@ File.WriteAllText(
 Console.WriteLine($"\nDependency graphs exported to: {graphPath}");
 Console.WriteLine("Open the Markdown preview to view the diagrams.");
 
-ImpactAnalyzer impactAnalyzer = new(analysis.ProjectGraph);
+ImpactAnalyzer impactAnalyzer = new(analysis.ProjectGraph.Graph);
 ImpactAnalysisResult impactResult = impactAnalyzer.AnalyzeImpact();
 impactResult.PrintImpactAnalysisResult();

@@ -10,13 +10,117 @@ using IR.Blueprints.Types;
 using IR.Blueprints.Variables;
 using IR.ReferenceResolution;
 using IR.Translation.PostProcessing;
+using Parsers.Roslyn;
 using Source;
+using Translation;
 using Xunit;
 
 namespace NamespaceUnification.Tests;
 
 public class DependencyGraphBuilderTests
 {
+    [Fact]
+    public void BuildDependencyAnalysis_RejectsDuplicateFilePaths()
+    {
+        FileBlueprint first = new("Duplicate.cs", Language.CSharp);
+        FileBlueprint second = new("./Duplicate.cs", Language.CSharp);
+
+        Assert.Throws<ArgumentException>(() =>
+            new DependencyGraphBuilder().BuildDependencyAnalysis([first, second]));
+    }
+
+    [Fact]
+    public void BuildDependencyAnalysis_NestsNodesAndPropagatesOriginalEdges()
+    {
+        FileBlueprint sourceFile = new("Source.cs", Language.CSharp);
+        FileBlueprint targetFile = new("Target.cs", Language.CSharp);
+        CompoundTypeBlueprint sourceType = new("Source", CompoundTypeKind.Class);
+        CompoundTypeBlueprint targetType = new("Target", CompoundTypeKind.Class);
+        FieldBlueprint field = new("value", sourceType.Id, new NamedTypeReference("int"));
+        MethodBlueprint caller = new("Call", sourceType.Id, new NamedTypeReference("void"));
+        MethodBlueprint local = new("Local", sourceType.Id, new NamedTypeReference("void"));
+        MethodBlueprint remote = new("Remote", targetType.Id, new NamedTypeReference("void"));
+        sourceType.AddField(field);
+        sourceType.AddMethod(caller);
+        sourceType.AddMethod(local);
+        targetType.AddMethod(remote);
+        sourceFile.AddDeclaration(sourceType);
+        targetFile.AddDeclaration(targetType);
+        BlockStatementBlueprint body = new();
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = new InvocationExpressionBlueprint { Callable = local }
+        });
+        body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = new InvocationExpressionBlueprint { Callable = remote }
+        });
+        caller.Body = body;
+
+        DependencyAnalysisResult result = new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([sourceFile, targetFile]);
+
+        CompositeDependencyNode fileNode = GetFileNode(result, sourceFile);
+        FileDependencyGraph sourceFileGraph = Assert.Single(
+            result.ProjectGraph.FileGraphs,
+            fileGraph => ReferenceEquals(fileGraph.File, sourceFile));
+        Assert.Same(fileNode.ChildGraph, sourceFileGraph.Graph);
+        Assert.Equal(2, result.ProjectGraph.FileGraphs.Count);
+
+        CompositeDependencyNode typeNode = Assert.IsType<CompositeDependencyNode>(
+            Assert.Single(fileNode.ChildGraph.Nodes, node => ReferenceEquals(node.Blueprint, sourceType)));
+        CompositeDependencyNode callerNode = Assert.IsType<CompositeDependencyNode>(
+            Assert.Single(typeNode.ChildGraph.Nodes, node => ReferenceEquals(node.Blueprint, caller)));
+        DependencyNode fieldNode = Assert.Single(typeNode.ChildGraph.Nodes,
+            node => ReferenceEquals(node.Blueprint, field));
+        Assert.IsType<DependencyNode>(fieldNode);
+        Assert.Same(fileNode, typeNode.Parent);
+        Assert.Same(typeNode, callerNode.Parent);
+        Assert.Same(typeNode, fieldNode.Parent);
+        Assert.DoesNotContain(fileNode.ChildGraph.Nodes, node => ReferenceEquals(node, callerNode));
+
+        DependencyEdge internalEdge = Assert.Single(typeNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, caller) && ReferenceEquals(edge.To.Blueprint, local));
+        DependencyEdge externalEdge = Assert.Single(typeNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, caller) && ReferenceEquals(edge.To.Blueprint, remote));
+        Assert.Equal(DependencyEdgeScope.Internal, internalEdge.Scope);
+        Assert.Equal(DependencyEdgeScope.External, externalEdge.Scope);
+        Assert.Contains(internalEdge, fileNode.ChildGraph.Edges);
+        Assert.Contains(externalEdge, fileNode.ChildGraph.Edges);
+        Assert.DoesNotContain(internalEdge, result.ProjectGraph.Edges);
+        Assert.Same(externalEdge, Assert.Single(result.ProjectGraph.Edges));
+    }
+
+    [Fact]
+    public void BuildDependencyAnalysis_PropagatesNestedGlobalStatementEdges()
+    {
+        FileBlueprint file = new("Global.cs", Language.CSharp);
+        CompoundTypeBlueprint type = new("Target", CompoundTypeKind.Class);
+        MethodBlueprint target = new("Run", type.Id, new NamedTypeReference("void"));
+        type.AddMethod(target);
+        file.AddDeclaration(type);
+        ExpressionStatementBlueprint statement = new()
+        {
+            Expression = new InvocationExpressionBlueprint { Callable = target }
+        };
+        BlockStatementBlueprint block = new();
+        block.AddStatement(statement);
+        file.AddGlobalStatement(block);
+
+        DependencyAnalysisResult result = new DependencyGraphBuilder().BuildDependencyAnalysis([file]);
+        CompositeDependencyNode fileNode = GetFileNode(result, file);
+        CompositeDependencyNode blockNode = Assert.IsType<CompositeDependencyNode>(
+            Assert.Single(fileNode.ChildGraph.Nodes, node => ReferenceEquals(node.Blueprint, block)));
+        DependencyNode statementNode = Assert.Single(blockNode.ChildGraph.Nodes,
+            node => ReferenceEquals(node.Blueprint, statement));
+        Assert.Same(blockNode, statementNode.Parent);
+        DependencyEdge edge = Assert.Single(blockNode.ChildGraph.Edges);
+        Assert.Same(statementNode, edge.From);
+        Assert.Equal(DependencyEdgeScope.Internal, edge.Scope);
+        Assert.Same(edge, Assert.Single(fileNode.ChildGraph.Edges));
+        Assert.Empty(result.ProjectGraph.Edges);
+    }
+
     [Fact]
     public void BuildDependencyAnalysis_DoesNotIncludeDeclarationsFromAnotherFileNamespace()
     {
@@ -66,15 +170,14 @@ public class DependencyGraphBuilderTests
             .BuildDependencyAnalysis([firstFile, secondFile]);
 
         Assert.DoesNotContain(
-            result.FileGraphs.Single(graph => ReferenceEquals(graph.File, firstFile))
-                .Graph.Nodes,
+            Descendants(GetFileNode(result, firstFile).ChildGraph),
             node => ReferenceEquals(node.Blueprint, secondType));
         Assert.DoesNotContain(
-            result.FileGraphs.Single(graph => ReferenceEquals(graph.File, secondFile))
-                .Graph.Nodes,
+            Descendants(GetFileNode(result, secondFile).ChildGraph),
             node => ReferenceEquals(node.Blueprint, firstType));
         Assert.All(
-            result.FileGraphs.SelectMany(graph => graph.Graph.Nodes),
+            result.ProjectGraph.Nodes.OfType<CompositeDependencyNode>()
+                .SelectMany(node => Descendants(node.ChildGraph)),
             node => Assert.IsNotType<PartialNamespaceBlueprint>(node.Blueprint));
     }
 
@@ -98,14 +201,11 @@ public class DependencyGraphBuilderTests
         file.AddDeclaration(type);
 
         new PostProcessor().Process([file]);
-        DependencyGraph graph = new DependencyGraphBuilder()
-            .BuildDependencyAnalysis([file])
-            .FileGraphs
-            .Single()
-            .Graph;
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
 
         Assert.DoesNotContain(
-            graph.Nodes,
+            Descendants(graph),
             node => node.Blueprint is BlockStatementBlueprint ||
                     node.Blueprint is ExpressionStatementBlueprint ||
                     node.Blueprint is VariableDeclarationStatementBlueprint ||
@@ -132,18 +232,197 @@ public class DependencyGraphBuilderTests
         file.AddGlobalStatement(loop);
 
         new PostProcessor().Process([file]);
-        DependencyGraph graph = new DependencyGraphBuilder()
-            .BuildDependencyAnalysis([file])
-            .FileGraphs
-            .Single()
-            .Graph;
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
 
-        Assert.Contains(graph.Nodes,
+        Assert.Contains(Descendants(graph),
             node => node.Blueprint is LoopStatementBlueprint);
-        Assert.Contains(graph.Nodes,
+        Assert.Contains(Descendants(graph),
             node => node.Blueprint is VariableDeclarationStatementBlueprint);
-        Assert.Contains(graph.Nodes,
+        Assert.Contains(Descendants(graph),
             node => node.Blueprint is LocalVariableBlueprint);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void BuildDependencyAnalysis_AttributesDirectObjectCreationToLocalVariable(
+        bool globalStatement, bool differentDeclaredType)
+    {
+        FileBlueprint sourceFile = new("Source.cs", Language.CSharp);
+        FileBlueprint targetFile = new("Vehicle.cs", Language.CSharp);
+        CompoundTypeBlueprint target = new("Vehicle", CompoundTypeKind.Class);
+        CompoundTypeBlueprint baseType = new("Transport", CompoundTypeKind.Class);
+        ConstructorBlueprint constructor = new("Vehicle", target.Id, new NamedTypeReference("void"));
+        target.AddConstructor(constructor);
+        targetFile.AddDeclaration(target);
+        targetFile.AddDeclaration(baseType);
+        CompoundTypeBlueprint declaredType = differentDeclaredType ? baseType : target;
+
+        LocalVariableBlueprint variable = new(
+            "vehicle",
+            new NamedTypeReference(declaredType.Name) { ResolvedType = declaredType })
+        {
+            InitialValue = new ObjectCreationExpressionBlueprint(
+                new NamedTypeReference("Vehicle") { ResolvedType = target })
+            {
+                Constructor = constructor
+            }
+        };
+        VariableDeclarationStatementBlueprint declaration = new();
+        declaration.AddVariable(variable);
+
+        MethodBlueprint? method = null;
+        if (globalStatement)
+        {
+            sourceFile.AddGlobalStatement(declaration);
+        }
+        else
+        {
+            CompoundTypeBlueprint source = new("Program", CompoundTypeKind.Class);
+            method = new MethodBlueprint("Main", source.Id, new NamedTypeReference("void"));
+            method.Body = new BlockStatementBlueprint();
+            method.Body.AddStatement(declaration);
+            source.AddMethod(method);
+            sourceFile.AddDeclaration(source);
+        }
+
+        DependencyAnalysisResult result = new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([sourceFile, targetFile]);
+        CompositeDependencyNode fileNode = GetFileNode(result, sourceFile);
+        DependencyNode variableNode = Assert.Single(Descendants(fileNode.ChildGraph),
+            node => ReferenceEquals(node.Blueprint, variable));
+        Assert.Same(globalStatement ? declaration : method, variableNode.Parent!.Blueprint);
+
+        DependencyEdge declaredTypeEdge = Assert.Single(fileNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, variable) &&
+                    ReferenceEquals(edge.To.Blueprint, declaredType) &&
+                    edge.Type == DependencyEdgeType.Uses);
+        Assert.Equal(DependencyEdgeScope.External, declaredTypeEdge.Scope);
+
+        DependencyEdge creationEdge = Assert.Single(fileNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, variable) &&
+                    ReferenceEquals(edge.To.Blueprint, target) &&
+                    edge.Type == DependencyEdgeType.Uses);
+        Assert.Equal(DependencyEdgeType.Uses, creationEdge.Type);
+        Assert.Equal(DependencyEdgeScope.External, creationEdge.Scope);
+        Assert.Single(fileNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, variable) &&
+                    ReferenceEquals(edge.To.Blueprint, constructor) &&
+                    edge.Type == DependencyEdgeType.Calls);
+        Assert.DoesNotContain(fileNode.ChildGraph.Edges,
+            edge => ReferenceEquals(edge.From.Blueprint, globalStatement ? declaration : method) &&
+                    (ReferenceEquals(edge.To.Blueprint, target) ||
+                     ReferenceEquals(edge.To.Blueprint, constructor)));
+        Assert.Contains(declaredTypeEdge, result.ProjectGraph.Edges);
+        Assert.Contains(creationEdge, result.ProjectGraph.Edges);
+    }
+
+    [Fact]
+    public void BuildDependencyAnalysis_KeepsOtherCreationsAndArgumentsOnEnclosingMethod()
+    {
+        FileBlueprint file = new("Source.cs", Language.CSharp);
+        CompoundTypeBlueprint program = new("Program", CompoundTypeKind.Class);
+        CompoundTypeBlueprint outer = new("Outer", CompoundTypeKind.Class);
+        CompoundTypeBlueprint inner = new("Inner", CompoundTypeKind.Class);
+        ConstructorBlueprint outerConstructor = new("Outer", outer.Id, new NamedTypeReference("void"));
+        ConstructorBlueprint innerConstructor = new("Inner", inner.Id, new NamedTypeReference("void"));
+        outer.AddConstructor(outerConstructor);
+        inner.AddConstructor(innerConstructor);
+        MethodBlueprint method = new("Main", program.Id, new NamedTypeReference("void"));
+
+        ObjectCreationExpressionBlueprint outerCreation = new(
+            new NamedTypeReference("Outer") { ResolvedType = outer })
+        {
+            Constructor = outerConstructor
+        };
+        outerCreation.AddArgument(new ObjectCreationExpressionBlueprint(
+            new NamedTypeReference("Inner") { ResolvedType = inner })
+        {
+            Constructor = innerConstructor
+        });
+        LocalVariableBlueprint variable = new(
+            "value", new NamedTypeReference("Outer") { ResolvedType = outer })
+        {
+            InitialValue = outerCreation
+        };
+        VariableDeclarationStatementBlueprint declaration = new();
+        declaration.AddVariable(variable);
+        method.Body = new BlockStatementBlueprint();
+        method.Body.AddStatement(declaration);
+        method.Body.AddStatement(new ExpressionStatementBlueprint
+        {
+            Expression = new ObjectCreationExpressionBlueprint(
+                new NamedTypeReference("Inner") { ResolvedType = inner })
+            {
+                Constructor = innerConstructor
+            }
+        });
+        program.AddMethod(method);
+        file.AddDeclaration(program);
+        file.AddDeclaration(outer);
+        file.AddDeclaration(inner);
+
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
+
+        Assert.Single(graph.Edges, edge =>
+            ReferenceEquals(edge.From.Blueprint, variable) &&
+            ReferenceEquals(edge.To.Blueprint, outerConstructor) &&
+            edge.Type == DependencyEdgeType.Calls);
+        Assert.Equal(2, graph.Edges.Count(edge =>
+            ReferenceEquals(edge.From.Blueprint, method) &&
+            ReferenceEquals(edge.To.Blueprint, innerConstructor) &&
+            edge.Type == DependencyEdgeType.Calls));
+        Assert.DoesNotContain(graph.Edges, edge =>
+            ReferenceEquals(edge.From.Blueprint, variable) &&
+            ReferenceEquals(edge.To.Blueprint, innerConstructor));
+    }
+
+    [Fact]
+    public void BuildDependencyAnalysis_ResolvesLocalConstructorFromCSharpSource()
+    {
+        const string source = """
+            class Vehicle
+            {
+                public Vehicle(string brand, string model, int year) { }
+                public static void Main()
+                {
+                    Vehicle vehicle = new Vehicle("Volvo", "XC60", 2024);
+                }
+            }
+            """;
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, source);
+            FileBlueprint file = new ParsedResultTranslator().Translate(new CSharpParser(path).Parse());
+            new PostProcessor().Process([file]);
+            new ReferenceResolver().Resolve([file]);
+
+            DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+                .BuildDependencyAnalysis([file]), file).ChildGraph;
+            CompoundTypeBlueprint vehicle = Assert.IsType<CompoundTypeBlueprint>(
+                Assert.Single(file.Declarations));
+            ConstructorBlueprint constructor = Assert.Single(vehicle.Constructors);
+            DependencyNode local = Assert.Single(Descendants(graph),
+                node => node.Blueprint is LocalVariableBlueprint { Name: "vehicle" });
+
+            Assert.Single(graph.Edges, edge =>
+                ReferenceEquals(edge.From, local) &&
+                ReferenceEquals(edge.To.Blueprint, vehicle) &&
+                edge.Type == DependencyEdgeType.Uses);
+            Assert.Single(graph.Edges, edge =>
+                ReferenceEquals(edge.From, local) &&
+                ReferenceEquals(edge.To.Blueprint, constructor) &&
+                edge.Type == DependencyEdgeType.Calls);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -176,11 +455,8 @@ public class DependencyGraphBuilderTests
         new PostProcessor().Process([file]);
         new ReferenceResolver().Resolve([file]);
 
-        DependencyGraph graph = new DependencyGraphBuilder()
-            .BuildDependencyAnalysis([file])
-            .FileGraphs
-            .Single()
-            .Graph;
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
 
         Assert.Contains(
             graph.Nodes,
@@ -226,11 +502,8 @@ public class DependencyGraphBuilderTests
 
         new PostProcessor().Process([file]);
 
-        DependencyGraph graph = new DependencyGraphBuilder()
-            .BuildDependencyAnalysis([file])
-            .FileGraphs
-            .Single()
-            .Graph;
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
 
         Assert.Contains(
             graph.Edges,
@@ -272,17 +545,16 @@ public class DependencyGraphBuilderTests
         DependencyAnalysisResult result = new DependencyGraphBuilder()
             .BuildDependencyAnalysis([interfaceFile, implementationFile]);
 
-        FileDependencyGraph implementationGraph =
-            result.FileGraphsByPath[Path.GetFullPath(implementationFile.FilePath)];
-        Assert.Same(implementationFile, implementationGraph.File);
+        CompositeDependencyNode implementationNode = GetFileNode(result, implementationFile);
+        Assert.Same(implementationFile, implementationNode.Blueprint);
         Assert.Contains(
-            implementationGraph.Graph.Nodes,
+            implementationNode.ChildGraph.Nodes,
             node => ReferenceEquals(node.Blueprint, implementation));
 
         Assert.Contains(
             result.ProjectGraph.Edges,
-            edge => ReferenceEquals(edge.From.Blueprint, implementationFile) &&
-                    ReferenceEquals(edge.To.Blueprint, interfaceFile) &&
+            edge => ReferenceEquals(edge.From.Blueprint, implementation) &&
+                    ReferenceEquals(edge.To.Blueprint, contract) &&
                     edge.Type == DependencyEdgeType.Implements &&
             edge.Scope == DependencyEdgeScope.External);
     }
@@ -403,7 +675,7 @@ public class DependencyGraphBuilderTests
 
         DependencyAnalysisResult analysis = new DependencyGraphBuilder()
             .BuildDependencyAnalysis(files);
-        DependencyGraph projectGraph = analysis.ProjectGraph;
+        DependencyGraph projectGraph = analysis.ProjectGraph.Graph;
 
         Assert.Equal(5, projectGraph.Nodes.Count);
         Assert.Equal(7, projectGraph.Edges.Count);
@@ -425,8 +697,8 @@ public class DependencyGraphBuilderTests
         {
             Assert.Contains(
                 projectGraph.Edges,
-                edge => ReferenceEquals(edge.From.Blueprint, from) &&
-                        ReferenceEquals(edge.To.Blueprint, to) &&
+                edge => ReferenceEquals(GetRoot(edge.From).Blueprint, from) &&
+                        ReferenceEquals(GetRoot(edge.To).Blueprint, to) &&
                         edge.Type == type &&
                         edge.Scope == DependencyEdgeScope.External);
         }
@@ -567,28 +839,30 @@ public class DependencyGraphBuilderTests
             .BuildDependencyAnalysis(files);
 
         Assert.Equal(4, analysis.ProjectGraph.Nodes.Count);
-        Assert.All(analysis.FileGraphs, fileGraph =>
-            Assert.True(fileGraph.Graph.Nodes.Count >= 5));
+        Assert.All(analysis.ProjectGraph.Nodes.OfType<CompositeDependencyNode>(), fileNode =>
+            Assert.True(Descendants(fileNode.ChildGraph).Count() >= 5));
         Assert.Contains(
-            analysis.FileGraphs.SelectMany(fileGraph => fileGraph.Graph.Edges),
+            analysis.ProjectGraph.Nodes.OfType<CompositeDependencyNode>()
+                .SelectMany(fileNode => fileNode.ChildGraph.Edges),
             edge => edge.Scope == DependencyEdgeScope.Internal &&
                     ReferenceEquals(edge.From.Blueprint, reserve) &&
                     ReferenceEquals(edge.To.Blueprint, isAvailable));
         Assert.Contains(
-            analysis.FileGraphs.SelectMany(fileGraph => fileGraph.Graph.Edges),
+            analysis.ProjectGraph.Nodes.OfType<CompositeDependencyNode>()
+                .SelectMany(fileNode => fileNode.ChildGraph.Edges),
             edge => edge.Scope == DependencyEdgeScope.External &&
                     ReferenceEquals(edge.From.Blueprint, save) &&
                     ReferenceEquals(edge.To.Blueprint, audit));
         Assert.Contains(
             analysis.ProjectGraph.Edges,
-            edge => ReferenceEquals(edge.From.Blueprint, serviceFile) &&
-                    ReferenceEquals(edge.To.Blueprint, contractFile) &&
+            edge => ReferenceEquals(GetRoot(edge.From).Blueprint, serviceFile) &&
+                    ReferenceEquals(GetRoot(edge.To).Blueprint, contractFile) &&
                     edge.Type == DependencyEdgeType.Calls &&
                     edge.Scope == DependencyEdgeScope.External);
         Assert.Contains(
             analysis.ProjectGraph.Edges,
-            edge => ReferenceEquals(edge.From.Blueprint, serviceFile) &&
-                    ReferenceEquals(edge.To.Blueprint, itemFile) &&
+            edge => ReferenceEquals(GetRoot(edge.From).Blueprint, serviceFile) &&
+                    ReferenceEquals(GetRoot(edge.To).Blueprint, itemFile) &&
                     edge.Type == DependencyEdgeType.Uses &&
                     edge.Scope == DependencyEdgeScope.External);
 
@@ -660,11 +934,8 @@ public class DependencyGraphBuilderTests
         new PostProcessor().Process([file]);
         new ReferenceResolver().Resolve([file]);
 
-        DependencyGraph graph = new DependencyGraphBuilder()
-            .BuildDependencyAnalysis([file])
-            .FileGraphs
-            .Single()
-            .Graph;
+        DependencyGraph graph = GetFileNode(new DependencyGraphBuilder()
+            .BuildDependencyAnalysis([file]), file).ChildGraph;
 
         Assert.Contains(
             graph.Edges,
@@ -686,5 +957,35 @@ public class DependencyGraphBuilderTests
             edge => ReferenceEquals(edge.From.Blueprint, derivedContract) &&
                     ReferenceEquals(edge.To.Blueprint, contract) &&
                     edge.Type == DependencyEdgeType.Inherits);
+    }
+
+    private static CompositeDependencyNode GetFileNode(
+        DependencyAnalysisResult result, FileBlueprint file) =>
+        Assert.IsType<CompositeDependencyNode>(
+            Assert.Single(result.ProjectGraph.Nodes, node => ReferenceEquals(node.Blueprint, file)));
+
+    private static IEnumerable<DependencyNode> Descendants(DependencyGraph graph)
+    {
+        foreach (DependencyNode node in graph.Nodes)
+        {
+            yield return node;
+            if (node is CompositeDependencyNode composite)
+            {
+                foreach (DependencyNode descendant in Descendants(composite.ChildGraph))
+                {
+                    yield return descendant;
+                }
+            }
+        }
+    }
+
+    private static DependencyNode GetRoot(DependencyNode node)
+    {
+        while (node.Parent is not null)
+        {
+            node = node.Parent;
+        }
+
+        return node;
     }
 }

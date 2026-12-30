@@ -2,9 +2,9 @@ namespace CodeAnalysis.DependencyAnalysis.Graph;
 
 public sealed class DependencyAnalysisResult
 {
-    public DependencyGraph ProjectGraph { get; }
+    public ProjectDependencyGraph ProjectGraph { get; }
 
-    public DependencyAnalysisResult(DependencyGraph projectGraph)
+    public DependencyAnalysisResult(ProjectDependencyGraph projectGraph)
     {
         ArgumentNullException.ThrowIfNull(projectGraph);
         ProjectGraph = projectGraph;

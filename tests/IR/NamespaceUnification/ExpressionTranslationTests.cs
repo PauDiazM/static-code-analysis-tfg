@@ -85,8 +85,8 @@ public class ExpressionTranslationTests
         Assert.Same(switchExpression, guarded.Parent);
         MethodBlueprint check = Assert.Single(type.Methods, m => m.Name == "Check");
         Assert.Same(check, guard.Callable);
-        DependencyGraph graph = Assert.Single(
-            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).FileGraphs).Graph;
+        DependencyGraph graph = Assert.IsType<CompositeDependencyNode>(Assert.Single(
+            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).ProjectGraph.Nodes)).ChildGraph;
         Assert.Contains(graph.Edges, edge =>
             ReferenceEquals(edge.From.Blueprint, method)
             && ReferenceEquals(edge.To.Blueprint, check)
@@ -161,8 +161,8 @@ public class ExpressionTranslationTests
             Assert.Single(typeSwitch.Arms[1].PatternTypes)).ResolvedType);
         Assert.Empty(typeSwitch.Arms[1].PatternExpressions);
 
-        DependencyGraph graph = Assert.Single(
-            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).FileGraphs).Graph;
+        DependencyGraph graph = Assert.IsType<CompositeDependencyNode>(Assert.Single(
+            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).ProjectGraph.Nodes)).ChildGraph;
         Assert.Contains(graph.Edges, edge =>
             ReferenceEquals(edge.From.Blueprint, classify)
             && ReferenceEquals(edge.To.Blueprint, item)
@@ -247,8 +247,8 @@ public class ExpressionTranslationTests
 
         new PostProcessor().Process([file]);
         new ReferenceResolver().Resolve([file]);
-        var graph = Assert.Single(
-            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).FileGraphs).Graph;
+        var graph = Assert.IsType<CompositeDependencyNode>(Assert.Single(
+            new DependencyGraphBuilder().BuildDependencyAnalysis([file]).ProjectGraph.Nodes)).ChildGraph;
         Assert.Contains(graph.Edges, edge =>
             ReferenceEquals(edge.From.Blueprint, run)
             && edge.Type == DependencyEdgeType.Calls);

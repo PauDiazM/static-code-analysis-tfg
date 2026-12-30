@@ -20,8 +20,14 @@ public class DependencyGraphBuilder
     {
         List<CompositeDependencyNode> fileNodes = BuildFileDependencyNodes(files);
         DependencyGraph projectGraph = BuildProjectGraph(fileNodes);
+        List<FileDependencyGraph> fileGraphs = fileNodes
+            .Select(fileNode => new FileDependencyGraph(
+                (FileBlueprint)fileNode.Blueprint,
+                fileNode.ChildGraph))
+            .ToList();
 
-        return new DependencyAnalysisResult(projectGraph);
+        return new DependencyAnalysisResult(
+            new ProjectDependencyGraph(fileGraphs, projectGraph));
     }
 
     private List<CompositeDependencyNode> BuildFileDependencyNodes(

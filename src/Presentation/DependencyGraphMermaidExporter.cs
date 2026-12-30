@@ -17,14 +17,12 @@ public sealed class DependencyGraphMermaidExporter
 
         List<(string Title, DependencyGraph Graph)> graphs =
         [
-            ("Project overview", CreateProjectOverview(analysis.ProjectGraph))
+            ("Project overview", CreateProjectOverview(analysis.ProjectGraph.Graph))
         ];
         graphs.AddRange(
-            analysis.ProjectGraph.Nodes
-                .OfType<CompositeDependencyNode>()
-                .Where(node => node.Blueprint is FileBlueprint)
-                .Select(node =>
-                    (((FileBlueprint)node.Blueprint).Name, Flatten(node.ChildGraph))));
+            analysis.ProjectGraph.FileGraphs
+                .Select(fileGraph =>
+                    (fileGraph.File.Name, Flatten(fileGraph.Graph))));
 
         return Export(graphs);
     }
